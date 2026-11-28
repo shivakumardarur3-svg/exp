@@ -108,3 +108,4 @@ This ensures that whenever your computer turns on, your expense tracker automati
 - **Where is my data?** All transactions are stored in `expenses.db` in this folder.
 - **Backup**: Simply copy `expenses.db` to your Google Drive or Pendrive anytime, or click **Export CSV** on the dashboard.
 # daily
+# daily
