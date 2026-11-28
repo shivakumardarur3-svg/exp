@@ -110,3 +110,4 @@ This ensures that whenever your computer turns on, your expense tracker automati
 # daily
 # daily
 # daily-student
+# daily-student
