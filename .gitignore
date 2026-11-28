@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# WhatsApp session credentials (NEVER commit to GitHub)
+auth_info_baileys/
+
+# SQLite Database (Optional: un-comment if you don't want to commit local test data)
+# expenses.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

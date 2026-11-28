@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Expense & Father Support Tracker</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased selection:bg-emerald-500 selection:text-white">
+
+  <!-- Header -->
+  <header class="bg-slate-800/80 backdrop-blur border-b border-slate-700/60 sticky top-0 z-40 px-4 lg:px-8 py-3.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-bold text-xl">
+          ₹
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            Student Daily Expense Tracker
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">24/7 Live</span>
+          </h1>
+          <p class="text-xs text-slate-400">Engineering Life • Room Rent • Father Support • College Dues</p>
+        </div>
+      </div>
+
+      <!-- Header Actions & WhatsApp Status -->
+      <div class="flex items-center flex-wrap gap-2 sm:gap-3">
+        <!-- WhatsApp Status Pill -->
+        <button id="waStatusBtn" onclick="switchTab('whatsapp')" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-700/60 hover:bg-slate-700 border border-slate-600/50 text-xs font-medium transition cursor-pointer">
+          <span id="waStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="waStatusText" class="text-slate-300">Checking WhatsApp...</span>
+        </button>
+
+        <button onclick="openModal('addModal')" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/30 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Add Entry
+        </button>
+
+        <button onclick="exportCSV()" class="flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          Export CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Metric Cards Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      
+      <!-- Current Balance -->
+      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-5 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
+          <span>Current Balance</span>
+          <span class="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">💳</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <div id="statBalance" class="text-2xl lg:text-3xl font-extrabold text-white">₹0</div>
+        </div>
+        <p id="statBalanceDesc" class="mt-1 text-xs text-slate-400">Net remaining wallet amount</p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
+      </div>
+
+      <!-- Father Support -->
+      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-5 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
+          <span>Father Support</span>
+          <span class="p-2 rounded-lg bg-blue-500/10 text-blue-400">👨‍👦</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <div id="statFatherSupport" class="text-2xl lg:text-3xl font-extrabold text-blue-400">₹0</div>
+        </div>
+        <p class="mt-1 text-xs text-slate-400">This month: <span id="statFatherMonth" class="text-slate-200 font-semibold">₹0</span></p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-blue-500"></div>
+      </div>
+
+      <!-- Spent This Month -->
+      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-5 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
+          <span>Spent This Month</span>
+          <span class="p-2 rounded-lg bg-rose-500/10 text-rose-400">📉</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <div id="statMonthExpense" class="text-2xl lg:text-3xl font-extrabold text-rose-400">₹0</div>
+        </div>
+        <p class="mt-1 text-xs text-slate-400">Total Outflow in current month</p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-rose-500"></div>
+      </div>
+
+      <!-- Spent Today -->
+      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-5 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
+          <span>Spent Today</span>
+          <span class="p-2 rounded-lg bg-amber-500/10 text-amber-400">☕</span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <div id="statTodayExpense" class="text-2xl lg:text-3xl font-extrabold text-amber-400">₹0</div>
+        </div>
+        <p class="mt-1 text-xs text-slate-400">Food, tea, Xerox, bus, travel today</p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-amber-500"></div>
+      </div>
+
+    </div>
+
+    <!-- Privacy Banner -->
+    <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5">
+        <span class="text-base">🛡️</span>
+        <span class="text-slate-300">
+          <strong class="text-emerald-400 font-semibold">Privacy Guard Active:</strong> Photos, videos, web links, and personal chats are completely blocked. Only genuine expenses and father support are stored in the database.
+        </span>
+      </div>
+      <span class="hidden sm:inline-block px-2 py-0.5 rounded text-[11px] bg-emerald-500/20 text-emerald-300 font-medium whitespace-nowrap">
+        100% Private & Local
+      </span>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex border-b border-slate-700/80 gap-6 text-sm font-medium">
+      <button onclick="switchTab('transactions')" id="tabBtn-transactions" class="tab-btn active text-emerald-400 border-b-2 border-emerald-400 pb-3 flex items-center gap-2">
+        <span>📋</span> Transactions & History
+      </button>
+      <button onclick="switchTab('analytics')" id="tabBtn-analytics" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2">
+        <span>📊</span> Visual Analytics
+      </button>
+      <button onclick="switchTab('whatsapp')" id="tabBtn-whatsapp" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2">
+        <span>📱</span> WhatsApp QR & Pairing
+      </button>
+      <button onclick="switchTab('simulator')" id="tabBtn-simulator" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2">
+        <span>💬</span> Web Bot Simulator
+      </button>
+    </div>
+
+    <!-- TAB 1: Transactions -->
+    <div id="tab-transactions" class="tab-pane space-y-4">
+
+      <!-- Quick Custom Add on Website -->
+      <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl p-4 shadow-sm">
+        <div class="text-xs font-bold text-white mb-2 flex items-center gap-2">
+          <span>⚡</span> Quick Custom Add (Direct to Database)
+        </div>
+        <form id="quickAddForm" onsubmit="submitQuickAdd(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
+          <select id="quickType" onchange="updateQuickCategories()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="EXPENSE">💸 Expense</option>
+            <option value="INCOME">🎉 Income (Father/Other)</option>
+          </select>
+          <input type="number" step="any" id="quickAmount" placeholder="Amount (₹)" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <select id="quickCategory" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+            <!-- Populated dynamically -->
+          </select>
+          <input type="text" id="quickDesc" placeholder="Note (e.g. tea, room rent, exam fee)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold px-3 py-2 shadow-md transition flex items-center justify-center gap-1">
+            <span>+ Save Entry</span>
+          </button>
+        </form>
+      </div>
+      
+      <!-- Filter Bar -->
+      <div class="bg-slate-800/70 border border-slate-700/60 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex items-center flex-wrap gap-2">
+          <!-- Type Filter -->
+          <select id="filterType" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="">All Types (Income & Expense)</option>
+            <option value="EXPENSE">Expenses Only</option>
+            <option value="INCOME">Income Only</option>
+          </select>
+
+          <!-- Category Filter -->
+          <select id="filterCategory" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500">
+            <option value="">All Categories</option>
+            <!-- Injected dynamically -->
+          </select>
+
+          <!-- Search Input -->
+          <div class="relative">
+            <input type="text" id="filterSearch" placeholder="Search notes (tea, rent, exam...)" oninput="debounceSearch()" class="bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 w-48 sm:w-64">
+            <svg class="w-4 h-4 text-slate-500 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="undoLast()" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+            <span>↩️</span> Undo Last
+          </button>
+          <button onclick="loadTransactions()" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+            <span>🔄</span> Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- Transactions Table -->
+      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl overflow-hidden shadow-sm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-900/60 text-slate-400 uppercase font-semibold border-b border-slate-700/60">
+              <tr>
+                <th class="py-3 px-4">Date & Time</th>
+                <th class="py-3 px-4">Type</th>
+                <th class="py-3 px-4">Category</th>
+                <th class="py-3 px-4">Description / Note</th>
+                <th class="py-3 px-4">Amount</th>
+                <th class="py-3 px-4">Source</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-700/40 text-slate-300 font-medium">
+              <tr>
+                <td colspan="7" class="py-8 text-center text-slate-500">Loading transactions...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: Visual Analytics -->
+    <div id="tab-analytics" class="tab-pane hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Category Doughnut Chart -->
+        <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+            <span>🥧</span> Monthly Expense Breakdown by Category
+          </h3>
+          <div class="relative h-64 flex items-center justify-center">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Daily Spending Trend -->
+        <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+            <span>📈</span> Daily Spending Trend (Last 14 Days)
+          </h3>
+          <div class="relative h-64 flex items-center justify-center">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Monthly Income vs Expense Comparison -->
+      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm">
+        <h3 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
+          <span>📊</span> Monthly Comparison: Father Support / Income vs Expenses
+        </h3>
+        <div class="relative h-72">
+          <canvas id="monthlyChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: WhatsApp QR & Pairing -->
+    <div id="tab-whatsapp" class="tab-pane hidden space-y-6">
+      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-sm max-w-2xl mx-auto">
+        <div class="text-center space-y-2 mb-6">
+          <h3 class="text-lg font-bold text-white flex items-center justify-center gap-2">
+            <span>📱</span> Connect WhatsApp (Multi-Device)
+          </h3>
+          <p class="text-xs text-slate-400">
+            Scan this QR code from your phone's WhatsApp once. It connects safely without using third-party paid APIs or cloud dependencies!
+          </p>
+        </div>
+
+        <!-- QR Display Container -->
+        <div class="flex flex-col items-center justify-center p-6 bg-slate-900 rounded-xl border border-slate-700/60">
+          <div id="qrLoading" class="text-slate-400 text-xs py-8 text-center flex flex-col items-center gap-2">
+            <div class="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
+            <span>Generating WhatsApp Web QR Code...</span>
+          </div>
+
+          <div id="qrContainer" class="hidden flex flex-col items-center">
+            <img id="qrImage" src="" alt="WhatsApp QR Code" class="w-64 h-64 rounded-xl shadow-lg border-4 border-white bg-white p-2">
+            <p class="mt-3 text-xs text-amber-400 font-medium animate-pulse">Scan with WhatsApp on your phone now</p>
+          </div>
+
+          <div id="qrConnected" class="hidden text-center py-6 space-y-2">
+            <div class="w-16 h-16 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-3xl mx-auto">
+              ✓
+            </div>
+            <h4 class="text-base font-bold text-white">WhatsApp Connected!</h4>
+            <p id="waConnectedUser" class="text-xs text-slate-400">Your bot is active and listening 24/7 for expense messages.</p>
+          </div>
+        </div>
+
+        <!-- Easy Steps Guide -->
+        <div class="mt-6 border-t border-slate-700/60 pt-4 space-y-3 text-xs text-slate-300">
+          <h4 class="font-bold text-white">How to connect on your phone:</h4>
+          <ol class="list-decimal list-inside space-y-1.5 text-slate-400">
+            <li>Open <strong class="text-slate-200">WhatsApp</strong> on your mobile phone.</li>
+            <li>Tap <strong class="text-slate-200">Settings</strong> (or the <strong class="text-slate-200">⋮ three dots</strong> on Android).</li>
+            <li>Select <strong class="text-slate-200">Linked Devices</strong>.</li>
+            <li>Tap <strong class="text-slate-200">Link a Device</strong> and point your camera at the QR code above.</li>
+            <li>Once connected, open WhatsApp and send yourself a message like <code class="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">spent 50 tea</code> or <code class="text-emerald-400 bg-slate-950 px-1 py-0.5 rounded">+5000 father</code>!</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 4: Web Bot Simulator -->
+    <div id="tab-simulator" class="tab-pane hidden space-y-4">
+      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl overflow-hidden shadow-sm max-w-xl mx-auto flex flex-col h-[520px]">
+        <!-- Chat Header -->
+        <div class="bg-slate-900/90 border-b border-slate-700/60 px-4 py-3 flex items-center gap-3">
+          <div class="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-sm">
+            🤖
+          </div>
+          <div>
+            <h4 class="text-xs font-bold text-white">WhatsApp Expense Bot Simulator</h4>
+            <p class="text-[10px] text-emerald-400">Online • Live Test Interface</p>
+          </div>
+        </div>
+
+        <!-- Chat Messages Area -->
+        <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 text-xs bg-slate-950/60">
+          <div class="flex items-start gap-2">
+            <div class="bg-slate-800 border border-slate-700 text-slate-200 p-3 rounded-2xl rounded-tl-none max-w-[85%] whitespace-pre-line">
+👋 Hi! I am your Expense Tracker Bot.
+Try typing:
+• `50 chai`
+• `rent 4000 nov room rent`
+• `college fees 20000 semester fee`
+• `+5000 father sent pocket money`
+• `bal`
+• `summary`
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Input Bar -->
+        <form id="chatForm" onsubmit="sendSimulatedMessage(event)" class="bg-slate-900 border-t border-slate-700/60 p-3 flex gap-2">
+          <input type="text" id="chatInput" placeholder="Type a message (e.g. spent 60 lunch)..." autocomplete="off" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-md transition flex items-center gap-1">
+            <span>Send</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Add Transaction Modal -->
+  <div id="addModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span>➕</span> Add New Transaction
+        </h3>
+        <button onclick="closeModal('addModal')" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+      </div>
+
+      <form id="addTxForm" onsubmit="submitTransaction(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">Transaction Type</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="modalType" value="EXPENSE" checked onchange="updateModalCategories()" class="peer sr-only">
+              <div class="text-center py-2 px-3 rounded-lg border border-slate-700 bg-slate-900 peer-checked:bg-rose-500/20 peer-checked:border-rose-500 peer-checked:text-rose-400 font-semibold transition">
+                💸 Expense
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="modalType" value="INCOME" onchange="updateModalCategories()" class="peer sr-only">
+              <div class="text-center py-2 px-3 rounded-lg border border-slate-700 bg-slate-900 peer-checked:bg-emerald-500/20 peer-checked:border-emerald-500 peer-checked:text-emerald-400 font-semibold transition">
+                🎉 Income (Father/Other)
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">Amount (₹)</label>
+          <input type="number" step="any" id="modalAmount" required placeholder="e.g. 50, 4500, 25000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">Category</label>
+          <select id="modalCategory" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+            <!-- Dynamically populated -->
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">Description / Note</label>
+          <input type="text" id="modalDesc" placeholder="e.g. Lunch at mess, November room rent, Semester fee" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div>
+          <label class="block text-slate-300 font-medium mb-1">Payment Method</label>
+          <select id="modalPayment" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+            <option value="UPI / PhonePe / GPay">UPI (GPay / PhonePe / Paytm)</option>
+            <option value="Cash">Cash</option>
+            <option value="NetBanking / Bank Transfer">NetBanking / Bank Transfer</option>
+          </select>
+        </div>
+
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('addModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg transition font-medium">Cancel</button>
+          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
