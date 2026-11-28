@@ -109,3 +109,4 @@ This ensures that whenever your computer turns on, your expense tracker automati
 - **Backup**: Simply copy `expenses.db` to your Google Drive or Pendrive anytime, or click **Export CSV** on the dashboard.
 # daily
 # daily
+# daily-student
