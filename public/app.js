@@ -147,6 +147,18 @@ async function loadStats() {
 
     const stats = json.data;
 
+    // Database Engine Badge
+    const dbBadge = document.getElementById('dbBadge');
+    if (dbBadge && stats.databaseEngine) {
+      if (stats.databaseEngine === 'mysql') {
+        dbBadge.textContent = '🐬 MySQL Workbench';
+        dbBadge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30';
+      } else {
+        dbBadge.textContent = '📁 SQLite Local';
+        dbBadge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600';
+      }
+    }
+
     // 1. Wallet Balance KPI
     const balEl = document.getElementById('statBalance');
     balEl.textContent = formatCurrency(stats.currentBalance);
@@ -431,6 +443,30 @@ async function undoLast() {
     }
   } catch (err) {
     console.error('Undo error:', err);
+  }
+}
+
+// Clear All Transactions (Wipe & Reset)
+async function clearAllTransactions() {
+  if (!confirm('⚠️ Are you sure you want to remove ALL transactions and friend dues? This will reset your database to 0.')) return;
+  try {
+    const res = await fetch('/api/transactions/clear-all', { method: 'POST' });
+    const json = await res.json();
+    if (json.success) {
+      alert('✅ All transactions and friend dues removed! Database is fresh.');
+      await loadStats();
+      await loadTransactions();
+      if (!document.getElementById('tab-friends').classList.contains('hidden')) {
+        loadFriendDues();
+      }
+      if (!document.getElementById('tab-trading').classList.contains('hidden')) {
+        loadTradingPortfolio();
+      }
+    } else {
+      alert(json.error || 'Failed to clear');
+    }
+  } catch (err) {
+    console.error('Clear all error:', err);
   }
 }
 

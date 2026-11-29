@@ -46,7 +46,7 @@ function containsMedia(messageObj) {
 }
 
 // Nightly 10:00 PM Daily Digest
-function checkDailyDigest() {
+async function checkDailyDigest() {
   if (!sock || connectionStatus !== 'connected' || !botUser) return;
 
   const now = new Date();
@@ -57,7 +57,7 @@ function checkDailyDigest() {
   // Trigger at 22:00 (10:00 PM) once per day
   if (hours === 22 && minutes === 0 && lastDigestDate !== dateStr) {
     lastDigestDate = dateStr;
-    const stats = db.getStats();
+    const stats = await db.getStats();
     const selfJid = botUser.id.includes(':') ? `${botUser.id.split(':')[0]}@s.whatsapp.net` : botUser.id;
 
     const digestMsg = `🌙 *Daily Nightly Wrap-Up (10:00 PM)*
@@ -185,7 +185,7 @@ async function startWhatsAppBot() {
         if (isBotReply(text)) continue;
 
         // PRIVACY RULE 4: Check if text is strictly a financial expense/income or command
-        const reply = parser.handleMessage(text, 'WhatsApp');
+        const reply = await parser.handleMessage(text, 'WhatsApp');
         if (!reply) {
           continue;
         }
