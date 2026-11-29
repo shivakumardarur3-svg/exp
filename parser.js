@@ -31,19 +31,21 @@ function isFinancialIntent(text) {
   }
 
   // 2. REJECT if message is too long
-  if (text.length > 140) {
+  if (text.length > 200) {
     return false;
   }
 
   // 3. REJECT if multiple lines / paragraphs
-  if (text.split('\n').length > 3) {
+  if (text.split('\n').length > 4) {
     return false;
   }
 
   const lower = text.toLowerCase().trim();
 
-  // 4. ALLOW recognized commands
+  // 4. ALLOW recognized commands & greetings
   const commands = [
+    'hi', 'hello', 'hey', 'hii', 'menu', 'form', 'start',
+    'records', 'record', 'all records',
     'help', '?', 'bal', 'balance', 'wallet', 'status', 
     'today', 'month', 'summary', 'report', 'undo', 'cancel',
     'budget', 'trading', 'stocks', 'portfolio', 'udhar', 'dues', 'friends',
@@ -54,18 +56,23 @@ function isFinancialIntent(text) {
     return true;
   }
 
-  // 5. Must have an amount (number) or settle keyword
+  // 5. Allow form prefixes: e.g. "expense: 50 tea", "income: 5000 father"
+  if (/^(expense|income|invest|profit|lent|borrow|due):\s*/i.test(text)) {
+    return true;
+  }
+
+  // 6. Must have an amount (number) or settle keyword
   const hasAmount = /(?:(?:rs\.?|inr|₹)\s*)?\d+(?:\.\d+)?(?:\s*k\b)?/i.test(text);
   if (!hasAmount && !lower.startsWith('settle')) {
     return false;
   }
 
-  // 6. Explicit prefix like +5000, -50, #50, /5000, ₹50, rs 100
+  // 7. Explicit prefix like +5000, -50, #50, /5000, ₹50, rs 100
   if (text.startsWith('+') || text.startsWith('-') || text.startsWith('#') || text.startsWith('/')) {
     return true;
   }
 
-  // 7. Explicit financial verbs & categories
+  // 8. Explicit financial verbs & categories
   const financialKeywords = [
     'spent', 'paid', 'spend', 'buy', 'bought', 'cost', 'credited', 'received', 'got', 'stipend', 'scholarship',
     'father', 'dad', 'papa', 'mom', 'parents', 'grandfather', 'grandpa', 'dada', 'dadi', 'nana', 'nani', 'ajja', 'thatha', 'pocket money',
@@ -186,13 +193,17 @@ async function handleFriendDues(text) {
       return `🎉 *Friend Due Settled!*
 🤝 Friend: *${friend}*
 💵 Amount Cleared: +${formatCurrency(res.totalSettled)}
+
+📊 *Your Updated Records:*
+🟢 Total to Receive from Friends: ${formatCurrency(friendSummary.totalLentPending)}
+🔴 Total You Owe Friends: ${formatCurrency(friendSummary.totalBorrowedPending)}
 ⚖️ Net Pending with Friends: ${formatCurrency(friendSummary.netFriendBalance)}
-💳 *Wallet Balance Updated:* ${formatCurrency(stats.currentBalance)}`;
+💳 *Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
     }
   }
 
   // Lent to friend
-  const lentMatch = text.match(/(?:lent|gave|give|paid\s+for)\s+(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i) ||
+  const lentMatch = text.match(/(?:lent|gave|give|paid\s+for|lent:)\s+(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i) ||
                     text.match(/(\d+)\s+lent\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
   if (lentMatch) {
     const amount = parseFloat(lentMatch[1]);
@@ -215,12 +226,14 @@ async function handleFriendDues(text) {
 💸 Amount: -${formatCurrency(amount)}
 📝 Reason: ${reason}
 🟢 *${friend} owes you:* ${formatCurrency(amount)}
+
+📊 *Your Updated Records:*
 ⚖️ *Total Pending from Friends:* ${formatCurrency(friendSummary.totalLentPending)}
-💳 *Current Balance:* ${formatCurrency(stats.currentBalance)}`;
+💳 *Remaining Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 
   // Borrowed from friend
-  const borrowMatch = text.match(/(?:borrowed|took|got\s+loan)\s+(\d+)\s+(?:from\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
+  const borrowMatch = text.match(/(?:borrowed|took|got\s+loan|borrow:)\s+(\d+)\s+(?:from\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
   if (borrowMatch) {
     const amount = parseFloat(borrowMatch[1]);
     const friend = borrowMatch[2];
@@ -242,8 +255,10 @@ async function handleFriendDues(text) {
 💵 Amount: +${formatCurrency(amount)}
 📝 Reason: ${reason}
 🔴 *You owe ${friend}:* ${formatCurrency(amount)}
+
+📊 *Your Updated Records:*
 ⚖️ *Total You Owe Friends:* ${formatCurrency(friendSummary.totalBorrowedPending)}
-💳 *Current Balance:* ${formatCurrency(stats.currentBalance)}`;
+💳 *New Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 
   return null;
@@ -262,53 +277,136 @@ async function handleMessage(rawText, source = 'WhatsApp') {
 
   const lower = text.toLowerCase();
 
-  // 1. HELP command
+  // 1. "HI" / "HELLO" / "MENU" / "FORM" -> Show Form + Current Records!
+  if (lower === 'hi' || lower === 'hello' || lower === 'hey' || lower === 'hii' || lower === 'menu' || lower === 'form' || lower === 'start') {
+    const stats = await db.getStats();
+    const dues = await db.getFriendDuesSummary();
+
+    return `👋 *Hello! Welcome to Your Daily Expense Tracker*
+
+📋 *ENTRY FORM (Copy, fill & send to record):*
+────────────────────────
+💸 *Expense Form:*
+\`Expense: 50 chai\`
+\`Expense: 120 canteen lunch\`
+\`Expense: 4500 room rent\`
+\`Expense: 450 engineering books\`
+
+🎉 *Income / Family Support Form:*
+\`Income: 5000 from father\`
+\`Income: 2000 from grandfather\`
+
+🤝 *Friends Udhar Form:*
+\`Lent: 200 to rahul for mess\`
+\`Borrow: 500 from amit\`
+\`Settle: rahul 200\`
+
+📈 *Trading & Investments Form:*
+\`Invest: 3000 in zerodha\`
+\`Profit: 1200 in trading\`
+────────────────────────
+⚡ *Tip:* You can also type directly without the form prefix (e.g. \`50 chai\`, \`+5000 father\`, \`lent 200 rahul\`)!
+
+📊 *YOUR LIVE RECORDS RIGHT NOW:*
+💳 *Wallet Balance:* ${formatCurrency(stats.currentBalance)}
+☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
+📉 *Spent This Month:* ${formatCurrency(stats.spentThisMonth)}
+🎯 *Safe Daily Spend:* ${formatCurrency(stats.safeDailySpend)}/day
+👨‍👦 *Father Support:* ${formatCurrency(stats.totalFatherSupport)}
+👴 *Grandfather Support:* ${formatCurrency(stats.totalGrandfatherSupport)}
+📈 *Trading Capital:* ${formatCurrency(stats.tradingStats.netTradingCapital)}
+🤝 *Friends Udhar Net:* ${formatCurrency(dues.netFriendBalance)}
+
+🔍 *Quick Record Commands:*
+• Send \`today\` - Full list of today's spending
+• Send \`month\` - Month category breakdown
+• Send \`bal\` - Live balance check
+• Send \`udhar\` - Who owes you money
+• Send \`trading\` - Portfolio summary
+• Send \`dad report\` - Clean summary for parents`;
+  }
+
+  // 2. "RECORDS" / "RECORD" / "ALL RECORDS" Command
+  if (lower === 'records' || lower === 'record' || lower === 'all records') {
+    const stats = await db.getStats();
+    const dues = await db.getFriendDuesSummary();
+    let catList = '';
+    for (const c of stats.categoryExpensesMonth) {
+      catList += `• *${c.category}:* ${formatCurrency(c.total)}\n`;
+    }
+
+    return `📊 *ALL FINANCIAL RECORDS SUMMARY*
+────────────────────────
+💳 *Current Wallet Balance:* ${formatCurrency(stats.currentBalance)}
+☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
+📉 *Total Spent This Month:* ${formatCurrency(stats.spentThisMonth)}
+🎯 *Safe Daily Spend Allowance:* ${formatCurrency(stats.safeDailySpend)}/day (${stats.daysRemaining} days left)
+
+📥 *Family Support Records:*
+• Total from Father: ${formatCurrency(stats.totalFatherSupport)}
+• Total from Grandfather: ${formatCurrency(stats.totalGrandfatherSupport)}
+
+📈 *Trading & Investment Portfolio:*
+• Capital Invested: ${formatCurrency(stats.tradingStats.totalInvested)}
+• Trading Profits: +${formatCurrency(stats.tradingStats.totalProfits)}
+• Net Capital: ${formatCurrency(stats.tradingStats.netTradingCapital)}
+
+🤝 *Friends Udhar Records:*
+• Pending to Receive: ${formatCurrency(dues.totalLentPending)}
+• Pending to Pay: ${formatCurrency(dues.totalBorrowedPending)}
+• Net Balance: ${formatCurrency(dues.netFriendBalance)}
+
+📁 *This Month's Category Outflow:*
+${catList || 'No category expenses recorded yet.'}
+────────────────────────
+Send \`hi\` anytime to open the Entry Form!`;
+  }
+
+  // 3. HELP command
   if (lower === 'help' || lower === '?') {
     return `📚 *Student Expense, Family, Trading & Udhar Tracker Guide*
 
-*💸 Daily Expenses:*
-• \`50 chai\` (or \`spent 50 tea\`)
+Send *hi* anytime to see the interactive Entry Form & live records!
+
+*💸 Quick Expense Examples:*
+• \`50 chai\`
 • \`canteen 120 lunch\`
 • \`rent 4500 room rent\`
 • \`college fees 25000 semester fee\`
 • \`books 450 engineering maths\`
 
 *👨‍👦 Family Income:*
-• \`+5000 father\` (or \`received 5000 dad\`)
-• \`+2000 grandfather\` (or \`got 2000 dada for books\`)
+• \`+5000 father\`
+• \`+2000 grandfather\`
 
-*📈 Trading & Investments:*
-• \`invested 5000 in trading\` (or \`added 2000 zerodha\`)
+*📈 Trading:*
+• \`invested 5000 in trading\`
 • \`trading profit 1200\`
-• \`trading\` - View investment portfolio summary
+• \`trading\` - View investment portfolio
 
-*🤝 Friend Udhar & Splits:*
+*🤝 Friends Udhar:*
 • \`lent 200 rahul for lunch\`
 • \`borrowed 500 amit\`
-• \`rahul returned 200\` (or \`settled rahul\`)
+• \`rahul returned 200\`
 • \`udhar\` - View friends dues list
 
-*🎯 Budget & Targets:*
-• \`budget 7000\` - Set monthly pocket money budget
-• \`budget\` - View safe daily spend target
-
 *📊 Reports & Check Status:*
-• \`bal\` - View remaining balance & totals
+• \`records\` - Complete financial records
+• \`bal\` - Balance check
 • \`today\` - Today's expenses list
 • \`month\` - Monthly category breakdown
-• \`dad report\` - Family accountability report
-• \`undo\` - Cancel last mistake
-• \`clear all transactions\` - Reset database`;
+• \`dad report\` - Family report to share with parents
+• \`budget 7000\` - Set monthly budget target`;
   }
 
-  // 2. CLEAR ALL TRANSACTIONS command
+  // 4. CLEAR ALL TRANSACTIONS command
   if (lower === 'clear all transactions' || lower === 'reset transactions' || lower === 'clear transactions') {
     await db.clearAllTransactions();
     return `🗑️ *All Transactions Cleared!*
 Database has been reset to zero records. You are ready to start fresh!`;
   }
 
-  // 3. BALANCE command
+  // 5. BALANCE command
   if (lower === 'bal' || lower === 'balance' || lower === 'wallet' || lower === 'status') {
     const stats = await db.getStats();
     return `💰 *Your Financial Status*
@@ -323,7 +421,7 @@ Database has been reset to zero records. You are ready to start fresh!`;
 ${stats.currentBalance >= 0 ? '✅ You have sufficient balance.' : '⚠️ Warning: Balance is negative! Check pending dues.'}`;
   }
 
-  // 4. BUDGET command
+  // 6. BUDGET command
   if (lower.startsWith('budget ') || lower.startsWith('set budget ')) {
     const numMatch = lower.match(/\d+/);
     if (numMatch) {
@@ -352,7 +450,7 @@ ${stats.currentBalance >= 0 ? '✅ You have sufficient balance.' : '⚠️ Warni
 ${stats.budgetRemaining > 0 ? '👍 Keep spending under ' + formatCurrency(stats.safeDailySpend) + ' today to stay within budget!' : '⚠️ Budget exceeded for this month! Spend carefully.'}`;
   }
 
-  // 5. TRADING command
+  // 7. TRADING command
   if (lower === 'trading' || lower === 'stocks' || lower === 'portfolio') {
     const trading = await db.getTradingStats();
     return `📈 *Trading & Investment Portfolio*
@@ -364,7 +462,7 @@ ${stats.budgetRemaining > 0 ? '👍 Keep spending under ' + formatCurrency(stats
 💵 *Profits This Month:* ${formatCurrency(trading.profitsThisMonth)}`;
   }
 
-  // 6. UDHAR / DUES command
+  // 8. UDHAR / DUES command
   if (lower === 'udhar' || lower === 'dues' || lower === 'friends') {
     const summary = await db.getFriendDuesSummary();
     if (summary.friends.length === 0) {
@@ -389,7 +487,7 @@ ${list}
 ⚖️ *Net Friend Balance:* ${formatCurrency(summary.netFriendBalance)}`;
   }
 
-  // 7. DAD / FAMILY ACCOUNTABILITY REPORT command
+  // 9. DAD / FAMILY ACCOUNTABILITY REPORT command
   if (lower === 'dad report' || lower === 'family report' || lower === 'report dad' || lower === 'papa report' || lower === 'dad') {
     const report = await db.getDadReport();
     let catList = '';
@@ -414,7 +512,7 @@ ${report.tradingInvested > 0 ? `📈 *Invested in Trading:* ${formatCurrency(rep
 ✅ *All records verified safely in local database.*`;
   }
 
-  // 8. TODAY command
+  // 10. TODAY command
   if (lower === 'today') {
     const txs = await db.getTransactions({
       startDate: new Date().toISOString().split('T')[0],
@@ -437,7 +535,7 @@ ${report.tradingInvested > 0 ? `📈 *Invested in Trading:* ${formatCurrency(rep
     return `📅 *Today's Transactions:*\n\n${list}\n💸 *Total Spent Today:* ${formatCurrency(totalSpent)}`;
   }
 
-  // 9. MONTH / SUMMARY command
+  // 11. MONTH / SUMMARY command
   if (lower === 'month' || lower === 'summary' || lower === 'report') {
     const stats = await db.getStats();
     let breakdownStr = '';
@@ -462,7 +560,7 @@ ${report.tradingInvested > 0 ? `📈 *Invested in Trading:* ${formatCurrency(rep
 ${breakdownStr}`;
   }
 
-  // 10. UNDO command
+  // 12. UNDO command
   if (lower === 'undo' || lower === 'cancel') {
     const undone = await db.undoLastTransaction();
     if (!undone) {
@@ -474,41 +572,60 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
 💰 *Updated Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 
-  // 11. Check for Friend Udhar Actions first (Lent / Borrowed / Settled)
+  // 13. Check for Friend Udhar Actions first (Lent / Borrowed / Settled)
   const friendResult = await handleFriendDues(text);
   if (friendResult) {
     return friendResult;
   }
 
-  // 12. DETECT GENERAL TRANSACTION
-  const isGrandfather = /grandfather|grandpa|dada|dadi|nana|nani|ajja|thatha/i.test(text);
-  const isFather = /father|dad|papa|mom/i.test(text) && !/gave|given|spent|paid/i.test(text);
-  const isTradingGain = /trading\s+profit|trading\s+gain|stock\s+profit|\+.*trading/i.test(text);
+  // 14. DETECT GENERAL TRANSACTION (Handles "Expense: 120 canteen" or "Income: 5000 father" or "50 chai")
+  let cleanInput = text;
+  let forceType = null;
 
-  const isIncome = (
-    text.startsWith('+') ||
-    /\b(received|got|credited|income|stipend|salary|scholarship|profit)\b/i.test(text) ||
-    isFather ||
-    isGrandfather ||
-    isTradingGain
+  if (/^expense:\s*/i.test(cleanInput)) {
+    forceType = 'EXPENSE';
+    cleanInput = cleanInput.replace(/^expense:\s*/i, '');
+  } else if (/^income:\s*/i.test(cleanInput)) {
+    forceType = 'INCOME';
+    cleanInput = cleanInput.replace(/^income:\s*/i, '');
+  } else if (/^invest:\s*/i.test(cleanInput)) {
+    forceType = 'EXPENSE';
+    cleanInput = cleanInput.replace(/^invest:\s*/i, 'invested in ');
+  } else if (/^profit:\s*/i.test(cleanInput)) {
+    forceType = 'INCOME';
+    cleanInput = cleanInput.replace(/^profit:\s*/i, 'trading profit ');
+  }
+
+  const isGrandfather = /grandfather|grandpa|dada|dadi|nana|nani|ajja|thatha/i.test(cleanInput);
+  const isFather = /father|dad|papa|mom/i.test(cleanInput) && !/gave|given|spent|paid/i.test(cleanInput);
+  const isTradingGain = /trading\s+profit|trading\s+gain|stock\s+profit|\+.*trading/i.test(cleanInput);
+
+  const isIncome = forceType === 'INCOME' || (
+    forceType === null && (
+      cleanInput.startsWith('+') ||
+      /\b(received|got|credited|income|stipend|salary|scholarship|profit)\b/i.test(cleanInput) ||
+      isFather ||
+      isGrandfather ||
+      isTradingGain
+    )
   );
 
   const type = isIncome ? 'INCOME' : 'EXPENSE';
 
-  const extracted = extractAmount(text);
+  const extracted = extractAmount(cleanInput);
   if (!extracted) {
     return null;
   }
 
   const { amount, matchedStr } = extracted;
 
-  let description = text
+  let description = cleanInput
     .replace(matchedStr, '')
     .replace(/^[+-/#]/, '')
     .replace(/\b(spent|paid|received|got|for|on|rs|inr)\b/gi, '')
     .trim();
 
-  const category = detectCategory(text, type);
+  const category = detectCategory(cleanInput, type);
   if (!description) {
     description = category;
   }
@@ -529,16 +646,23 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
 💵 *Amount:* +${formatCurrency(amount)}
 📁 *Category:* ${category}
 📝 *Note:* ${description}
+
+📊 *YOUR UPDATED RECORDS:*
 👨‍👦 *Total Father Support:* ${formatCurrency(stats.totalFatherSupport)}
-${stats.totalGrandfatherSupport > 0 ? `👴 *Total Grandfather Support:* ${formatCurrency(stats.totalGrandfatherSupport)}\n` : ''}💳 *Current Balance:* ${formatCurrency(stats.currentBalance)}`;
+👴 *Total Grandfather Support:* ${formatCurrency(stats.totalGrandfatherSupport)}
+💳 *New Wallet Balance:* ${formatCurrency(stats.currentBalance)}
+${stats.tradingStats.totalInvested > 0 ? `📈 *Trading Capital:* ${formatCurrency(stats.tradingStats.netTradingCapital)}\n` : ''}`;
   } else {
     return `✅ *Expense Recorded!*
 💸 *Amount:* -${formatCurrency(amount)}
 📁 *Category:* ${category}
 📝 *Note:* ${description}
+
+📊 *YOUR UPDATED RECORDS:*
 ☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
-💡 *Safe Spend Left Today:* ${formatCurrency(stats.safeDailySpend)}/day
-💳 *Remaining Balance:* ${formatCurrency(stats.currentBalance)}`;
+📉 *Spent This Month:* ${formatCurrency(stats.spentThisMonth)}
+💡 *Safe Daily Spend Left:* ${formatCurrency(stats.safeDailySpend)}/day
+💳 *Remaining Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 }
 
