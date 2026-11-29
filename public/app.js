@@ -13,13 +13,20 @@ let cachedStudentsData = [];
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
-  await fetchCategories();
-  await loadStats();
-  await loadTransactions();
-  await loadFamilyHub();
-  await loadStudentsSummary();
+  // Start polling WhatsApp QRs immediately so QRs show instantly
   startWhatsAppStatusPolling();
   registerPWA();
+
+  if (window.location.hash === '#whatsapp' || window.location.hash === '#qr') {
+    switchTab('whatsapp');
+  }
+
+  // Load financial data in parallel
+  fetchCategories();
+  loadStats();
+  loadTransactions();
+  loadFamilyHub();
+  loadStudentsSummary();
 });
 
 function registerPWA() {

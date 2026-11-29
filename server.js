@@ -13,6 +13,11 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Direct QR code page for all 6 WhatsApp accounts
+app.get(['/qr', '/whatsapp', '/qrs'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'qr.html'));
+});
+
 // API: Get analytics statistics (includes budget, trading, friend dues, and family summary)
 app.get('/api/stats', async (req, res) => {
   try {
