@@ -1,4 +1,5 @@
 // db.js - Dual Database Adapter: MySQL (MySQL Workbench) with SQLite Local Fallback
+// Supports Family Multi-Member, Agriculture, Health, Bank Accounts & Internal Handovers
 const mysql = require('mysql2/promise');
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
@@ -8,18 +9,39 @@ let activeEngine = 'sqlite'; // 'mysql' | 'sqlite'
 let mysqlPool = null;
 let sqliteDb = null;
 
+// Safe helper to add column to SQLite if not exists
+function ensureSQLiteColumn(db, table, columnDef, columnName) {
+  try {
+    const info = db.prepare(`PRAGMA table_info(${table})`).all();
+    const hasCol = info.some(c => c.name.toLowerCase() === columnName.toLowerCase());
+    if (!hasCol) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${columnDef}`);
+    }
+  } catch (err) {
+    // ignore if already exists
+  }
+}
+
 // Initialize SQLite
 function initSQLite() {
   const dbPath = path.resolve(__dirname, config.DB_FILE);
   sqliteDb = new DatabaseSync(dbPath);
 
+  // 1. Transactions
   sqliteDb.exec(`
     CREATE TABLE IF NOT EXISTS transactions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL CHECK(type IN ('INCOME', 'EXPENSE')),
       amount REAL NOT NULL,
       category TEXT NOT NULL,
+      sub_category TEXT DEFAULT '',
       description TEXT,
+      remarks TEXT DEFAULT '',
+      member_name TEXT DEFAULT 'Shiva',
+      member_phone TEXT DEFAULT '',
+      given_by TEXT DEFAULT '',
+      given_to TEXT DEFAULT '',
+      is_family_work INTEGER DEFAULT 0,
       payment_method TEXT DEFAULT 'UPI / Cash',
       source TEXT DEFAULT 'WhatsApp',
       raw_message TEXT,
@@ -29,7 +51,64 @@ function initSQLite() {
     CREATE INDEX IF NOT EXISTS idx_transactions_type ON transactions(type);
     CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
     CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category);
+  `);
 
+  // Migrate any missing columns if table existed prior
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'sub_category TEXT DEFAULT \'\'', 'sub_category');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'remarks TEXT DEFAULT \'\'', 'remarks');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'member_name TEXT DEFAULT \'Shiva\'', 'member_name');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'member_phone TEXT DEFAULT \'\'', 'member_phone');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'given_by TEXT DEFAULT \'\'', 'given_by');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'given_to TEXT DEFAULT \'\'', 'given_to');
+  ensureSQLiteColumn(sqliteDb, 'transactions', 'is_family_work INTEGER DEFAULT 0', 'is_family_work');
+
+  // 2. Family Members
+  sqliteDb.exec(`
+    CREATE TABLE IF NOT EXISTS family_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      member_id TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      phone TEXT DEFAULT '',
+      role TEXT DEFAULT 'Member',
+      notes TEXT DEFAULT '',
+      created_at DATETIME DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_family_phone ON family_members(phone);
+  `);
+
+  // Seed default members if table is empty
+  const memberCount = sqliteDb.prepare(`SELECT COUNT(*) as count FROM family_members`).get();
+  if (!memberCount || memberCount.count === 0) {
+    const insertMember = sqliteDb.prepare(`INSERT OR IGNORE INTO family_members (member_id, name, phone, role, notes) VALUES (?, ?, ?, ?, ?)`);
+    insertMember.run('shiva', 'Shiva', '919108944718', 'Student', 'Engineering Student & Tech Lead');
+    insertMember.run('father', 'Father / Daddy', '', 'Father / Head of Family', 'Farming, Agriculture Income, Health & Family Funds');
+    insertMember.run('grandfather', 'Grandfather', '', 'Grandfather', 'Family Blessings & Gifts');
+    insertMember.run('mother', 'Mother', '', 'Mother', 'Home Needs & Groceries');
+  }
+
+  // 3. Family Internal Transfers / Money Handovers (Father gives funds to member to do work/spend)
+  sqliteDb.exec(`
+    CREATE TABLE IF NOT EXISTS family_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_member TEXT NOT NULL,
+      to_member TEXT NOT NULL,
+      amount REAL NOT NULL,
+      purpose TEXT DEFAULT '',
+      spent_on_family REAL DEFAULT 0,
+      spent_on_personal REAL DEFAULT 0,
+      remaining_balance REAL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK(status IN ('ACTIVE', 'SETTLED')),
+      created_at DATETIME DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_transfers_from ON family_transfers(from_member);
+    CREATE INDEX IF NOT EXISTS idx_transfers_to ON family_transfers(to_member);
+    CREATE INDEX IF NOT EXISTS idx_transfers_status ON family_transfers(status);
+  `);
+
+  // 4. Friend Dues
+  sqliteDb.exec(`
     CREATE TABLE IF NOT EXISTS friend_dues (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       friend_name TEXT NOT NULL,
@@ -43,12 +122,30 @@ function initSQLite() {
 
     CREATE INDEX IF NOT EXISTS idx_dues_friend ON friend_dues(friend_name);
     CREATE INDEX IF NOT EXISTS idx_dues_status ON friend_dues(status);
+  `);
 
+  // 5. Settings
+  sqliteDb.exec(`
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT
     );
   `);
+}
+
+// Safe helper to add column to MySQL if not exists
+async function ensureMySQLColumn(pool, table, columnDef, columnName) {
+  try {
+    const [cols] = await pool.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+      [table, columnName]
+    );
+    if (cols.length === 0) {
+      await pool.query(`ALTER TABLE \`${table}\` ADD COLUMN ${columnDef}`);
+    }
+  } catch (err) {
+    // ignore
+  }
 }
 
 // Initialize MySQL
@@ -79,24 +176,86 @@ async function initMySQL() {
     queueLimit: 0
   });
 
-  // 3. Create tables in MySQL
+  // 3. Transactions Table
   await mysqlPool.query(`
     CREATE TABLE IF NOT EXISTS transactions (
       id INT AUTO_INCREMENT PRIMARY KEY,
       type ENUM('INCOME', 'EXPENSE') NOT NULL,
       amount DECIMAL(12, 2) NOT NULL,
       category VARCHAR(150) NOT NULL,
+      sub_category VARCHAR(150) DEFAULT '',
       description VARCHAR(500) DEFAULT '',
+      remarks VARCHAR(500) DEFAULT '',
+      member_name VARCHAR(100) DEFAULT 'Shiva',
+      member_phone VARCHAR(50) DEFAULT '',
+      given_by VARCHAR(100) DEFAULT '',
+      given_to VARCHAR(100) DEFAULT '',
+      is_family_work TINYINT(1) DEFAULT 0,
       payment_method VARCHAR(100) DEFAULT 'UPI / Cash',
       source VARCHAR(50) DEFAULT 'WhatsApp',
       raw_message TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_type (type),
       INDEX idx_created_at (created_at),
-      INDEX idx_category (category)
+      INDEX idx_category (category),
+      INDEX idx_sub_category (sub_category),
+      INDEX idx_member (member_name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // Migrate columns in MySQL if missing
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'sub_category VARCHAR(150) DEFAULT \'\'', 'sub_category');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'remarks VARCHAR(500) DEFAULT \'\'', 'remarks');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'member_name VARCHAR(100) DEFAULT \'Shiva\'', 'member_name');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'member_phone VARCHAR(50) DEFAULT \'\'', 'member_phone');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'given_by VARCHAR(100) DEFAULT \'\'', 'given_by');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'given_to VARCHAR(100) DEFAULT \'\'', 'given_to');
+  await ensureMySQLColumn(mysqlPool, 'transactions', 'is_family_work TINYINT(1) DEFAULT 0', 'is_family_work');
+
+  // 4. Family Members Table
+  await mysqlPool.query(`
+    CREATE TABLE IF NOT EXISTS family_members (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      member_id VARCHAR(50) NOT NULL UNIQUE,
+      name VARCHAR(100) NOT NULL,
+      phone VARCHAR(50) DEFAULT '',
+      role VARCHAR(50) DEFAULT 'Member',
+      notes VARCHAR(255) DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_phone (phone)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  // Seed default members in MySQL
+  await mysqlPool.query(`
+    INSERT INTO family_members (member_id, name, phone, role, notes) VALUES
+      ('shiva', 'Shiva', '919108944718', 'Student', 'Engineering Student & Tech Lead'),
+      ('father', 'Father / Daddy', '', 'Father / Head of Family', 'Farming, Agriculture Income, Health & Family Funds'),
+      ('grandfather', 'Grandfather', '', 'Grandfather', 'Family Blessings & Gifts'),
+      ('mother', 'Mother', '', 'Mother', 'Home Needs & Groceries')
+    ON DUPLICATE KEY UPDATE name = VALUES(name);
+  `);
+
+  // 5. Family Internal Transfers Table
+  await mysqlPool.query(`
+    CREATE TABLE IF NOT EXISTS family_transfers (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      from_member VARCHAR(100) NOT NULL,
+      to_member VARCHAR(100) NOT NULL,
+      amount DECIMAL(12, 2) NOT NULL,
+      purpose VARCHAR(255) DEFAULT '',
+      spent_on_family DECIMAL(12, 2) DEFAULT 0,
+      spent_on_personal DECIMAL(12, 2) DEFAULT 0,
+      remaining_balance DECIMAL(12, 2) DEFAULT 0,
+      status ENUM('ACTIVE', 'SETTLED') DEFAULT 'ACTIVE',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_from (from_member),
+      INDEX idx_to (to_member),
+      INDEX idx_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+  `);
+
+  // 6. Friend Dues Table
   await mysqlPool.query(`
     CREATE TABLE IF NOT EXISTS friend_dues (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -112,6 +271,7 @@ async function initMySQL() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
+  // 7. Settings Table
   await mysqlPool.query(`
     CREATE TABLE IF NOT EXISTS settings (
       \`key\` VARCHAR(100) PRIMARY KEY,
@@ -128,7 +288,7 @@ async function initMySQL() {
 
 // Bootstrap Database
 let initPromise = (async () => {
-  initSQLite(); // SQLite is always ready as base
+  initSQLite();
   if (config.DB_TYPE === 'mysql') {
     try {
       await initMySQL();
@@ -181,38 +341,234 @@ async function setSetting(key, value) {
 
 /**
  * -----------------------------------------------------------------------------
+ * Family Members Registry
+ * -----------------------------------------------------------------------------
+ */
+
+async function getFamilyMembers() {
+  await ensureReady();
+  if (activeEngine === 'mysql') {
+    const [rows] = await mysqlPool.query(`SELECT * FROM family_members ORDER BY id ASC`);
+    return rows;
+  } else {
+    return sqliteDb.prepare(`SELECT * FROM family_members ORDER BY id ASC`).all().map(r => ({ ...r }));
+  }
+}
+
+async function upsertFamilyMember({ member_id, name, phone = '', role = 'Member', notes = '' }) {
+  await ensureReady();
+  const cleanId = (member_id || name.toLowerCase().replace(/[^a-z0-9]/g, '')).trim();
+  const cleanPhone = phone ? phone.replace(/[^0-9]/g, '') : '';
+
+  if (activeEngine === 'mysql') {
+    await mysqlPool.query(`
+      INSERT INTO family_members (member_id, name, phone, role, notes)
+      VALUES (?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE name = VALUES(name), phone = VALUES(phone), role = VALUES(role), notes = VALUES(notes)
+    `, [cleanId, name.trim(), cleanPhone, role, notes]);
+    const [rows] = await mysqlPool.query(`SELECT * FROM family_members WHERE member_id = ?`, [cleanId]);
+    return rows[0];
+  } else {
+    sqliteDb.prepare(`
+      INSERT INTO family_members (member_id, name, phone, role, notes)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(member_id) DO UPDATE SET name = excluded.name, phone = excluded.phone, role = excluded.role, notes = excluded.notes
+    `).run(cleanId, name.trim(), cleanPhone, role, notes);
+    return sqliteDb.prepare(`SELECT * FROM family_members WHERE member_id = ?`).get(cleanId);
+  }
+}
+
+async function getMemberByPhone(phone) {
+  await ensureReady();
+  if (!phone) return null;
+  const digits = phone.replace(/[^0-9]/g, '');
+  const last10 = digits.slice(-10);
+
+  if (activeEngine === 'mysql') {
+    const [rows] = await mysqlPool.query(`SELECT * FROM family_members WHERE phone LIKE ? LIMIT 1`, [`%${last10}`]);
+    return rows.length > 0 ? rows[0] : null;
+  } else {
+    const row = sqliteDb.prepare(`SELECT * FROM family_members WHERE phone LIKE ? LIMIT 1`).get(`%${last10}`);
+    return row ? { ...row } : null;
+  }
+}
+
+async function getMemberByName(name) {
+  await ensureReady();
+  if (!name) return null;
+  const clean = name.trim().toLowerCase();
+
+  if (activeEngine === 'mysql') {
+    const [rows] = await mysqlPool.query(`SELECT * FROM family_members WHERE LOWER(name) LIKE ? OR LOWER(member_id) = ? LIMIT 1`, [`%${clean}%`, clean]);
+    return rows.length > 0 ? rows[0] : null;
+  } else {
+    const row = sqliteDb.prepare(`SELECT * FROM family_members WHERE LOWER(name) LIKE ? OR LOWER(member_id) = ? LIMIT 1`).get(`%${clean}%`, clean);
+    return row ? { ...row } : null;
+  }
+}
+
+/**
+ * -----------------------------------------------------------------------------
+ * Family Internal Money Handovers (Father gave money to Member to spend)
+ * -----------------------------------------------------------------------------
+ */
+
+async function addFamilyTransfer({ from_member = 'Father', to_member = 'Shiva', amount, purpose = '' }) {
+  await ensureReady();
+  const amt = parseFloat(amount);
+
+  if (activeEngine === 'mysql') {
+    const [res] = await mysqlPool.query(`
+      INSERT INTO family_transfers (from_member, to_member, amount, purpose, spent_on_family, spent_on_personal, remaining_balance, status)
+      VALUES (?, ?, ?, ?, 0, 0, ?, 'ACTIVE')
+    `, [from_member, to_member, amt, purpose, amt]);
+
+    const [rows] = await mysqlPool.query(`SELECT * FROM family_transfers WHERE id = ?`, [res.insertId]);
+    return rows[0];
+  } else {
+    const res = sqliteDb.prepare(`
+      INSERT INTO family_transfers (from_member, to_member, amount, purpose, spent_on_family, spent_on_personal, remaining_balance, status)
+      VALUES (?, ?, ?, ?, 0, 0, ?, 'ACTIVE')
+    `).run(from_member, to_member, amt, purpose, amt);
+
+    return sqliteDb.prepare(`SELECT * FROM family_transfers WHERE id = ?`).get(Number(res.lastInsertRowid));
+  }
+}
+
+async function getFamilyTransfers({ status, to_member, from_member } = {}) {
+  await ensureReady();
+  let query = `SELECT * FROM family_transfers WHERE 1=1`;
+  const params = [];
+
+  if (status) {
+    query += ` AND status = ?`;
+    params.push(status);
+  }
+  if (to_member) {
+    query += ` AND LOWER(to_member) LIKE ?`;
+    params.push(`%${to_member.toLowerCase()}%`);
+  }
+  if (from_member) {
+    query += ` AND LOWER(from_member) LIKE ?`;
+    params.push(`%${from_member.toLowerCase()}%`);
+  }
+
+  query += ` ORDER BY created_at DESC, id DESC`;
+
+  if (activeEngine === 'mysql') {
+    const [rows] = await mysqlPool.query(query, params);
+    return rows;
+  } else {
+    return sqliteDb.prepare(query).all(...params).map(r => ({ ...r }));
+  }
+}
+
+async function recordSpendingFromTransfer({ to_member = 'Shiva', amount, is_family_work = true }) {
+  await ensureReady();
+  const amt = parseFloat(amount);
+  const activeTransfers = await getFamilyTransfers({ status: 'ACTIVE', to_member });
+  if (activeTransfers.length === 0) return null;
+
+  // Apply to oldest active transfer
+  const target = activeTransfers[0];
+  const spentFamily = is_family_work ? Number(target.spent_on_family) + amt : Number(target.spent_on_family);
+  const spentPersonal = !is_family_work ? Number(target.spent_on_personal) + amt : Number(target.spent_on_personal);
+  const remaining = Math.max(0, Number(target.amount) - (spentFamily + spentPersonal));
+  const newStatus = remaining <= 0 ? 'SETTLED' : 'ACTIVE';
+
+  if (activeEngine === 'mysql') {
+    await mysqlPool.query(`
+      UPDATE family_transfers 
+      SET spent_on_family = ?, spent_on_personal = ?, remaining_balance = ?, status = ?
+      WHERE id = ?
+    `, [spentFamily, spentPersonal, remaining, newStatus, target.id]);
+  } else {
+    sqliteDb.prepare(`
+      UPDATE family_transfers 
+      SET spent_on_family = ?, spent_on_personal = ?, remaining_balance = ?, status = ?
+      WHERE id = ?
+    `).run(spentFamily, spentPersonal, remaining, newStatus, target.id);
+  }
+
+  return {
+    transferId: target.id,
+    from_member: target.from_member,
+    to_member: target.to_member,
+    spentFamily,
+    spentPersonal,
+    remaining,
+    status: newStatus
+  };
+}
+
+/**
+ * -----------------------------------------------------------------------------
  * Transactions CRUD
  * -----------------------------------------------------------------------------
  */
 
-async function addTransaction({ type, amount, category, description, source = 'WhatsApp', raw_message = '', payment_method = 'UPI / Cash', created_at = null }) {
+async function addTransaction({ 
+  type, 
+  amount, 
+  category, 
+  sub_category = '', 
+  description = '', 
+  remarks = '', 
+  member_name = 'Shiva', 
+  member_phone = '', 
+  given_by = '', 
+  given_to = '', 
+  is_family_work = 0, 
+  source = 'WhatsApp', 
+  raw_message = '', 
+  payment_method = 'UPI / Cash', 
+  created_at = null 
+}) {
   await ensureReady();
   let insertId;
 
+  const cleanSubCategory = sub_category || '';
+  const cleanRemarks = remarks || description || '';
+  const cleanMemberName = member_name || 'Shiva';
+  const cleanMemberPhone = member_phone || '';
+  const cleanGivenBy = given_by || '';
+  const cleanGivenTo = given_to || '';
+  const familyWorkFlag = is_family_work ? 1 : 0;
+
   if (activeEngine === 'mysql') {
-    if (created_at) {
-      const [res] = await mysqlPool.query(
-        `INSERT INTO transactions (type, amount, category, description, payment_method, source, raw_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [type, amount, category, description || '', payment_method, source, raw_message, created_at]
-      );
-      insertId = res.insertId;
-    } else {
-      const [res] = await mysqlPool.query(
-        `INSERT INTO transactions (type, amount, category, description, payment_method, source, raw_message) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [type, amount, category, description || '', payment_method, source, raw_message]
-      );
-      insertId = res.insertId;
-    }
+    const sql = created_at
+      ? `INSERT INTO transactions (type, amount, category, sub_category, description, remarks, member_name, member_phone, given_by, given_to, is_family_work, payment_method, source, raw_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      : `INSERT INTO transactions (type, amount, category, sub_category, description, remarks, member_name, member_phone, given_by, given_to, is_family_work, payment_method, source, raw_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+    const params = [
+      type, amount, category, cleanSubCategory, description || '', cleanRemarks,
+      cleanMemberName, cleanMemberPhone, cleanGivenBy, cleanGivenTo, familyWorkFlag,
+      payment_method, source, raw_message
+    ];
+    if (created_at) params.push(created_at);
+
+    const [res] = await mysqlPool.query(sql, params);
+    insertId = res.insertId;
   } else {
-    let res;
-    if (created_at) {
-      const stmt = sqliteDb.prepare(`INSERT INTO transactions (type, amount, category, description, payment_method, source, raw_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-      res = stmt.run(type, amount, category, description || '', payment_method, source, raw_message, created_at);
-    } else {
-      const stmt = sqliteDb.prepare(`INSERT INTO transactions (type, amount, category, description, payment_method, source, raw_message) VALUES (?, ?, ?, ?, ?, ?, ?)`);
-      res = stmt.run(type, amount, category, description || '', payment_method, source, raw_message);
-    }
+    const sql = created_at
+      ? `INSERT INTO transactions (type, amount, category, sub_category, description, remarks, member_name, member_phone, given_by, given_to, is_family_work, payment_method, source, raw_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      : `INSERT INTO transactions (type, amount, category, sub_category, description, remarks, member_name, member_phone, given_by, given_to, is_family_work, payment_method, source, raw_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+    const params = [
+      type, amount, category, cleanSubCategory, description || '', cleanRemarks,
+      cleanMemberName, cleanMemberPhone, cleanGivenBy, cleanGivenTo, familyWorkFlag,
+      payment_method, source, raw_message
+    ];
+    if (created_at) params.push(created_at);
+
+    const stmt = sqliteDb.prepare(sql);
+    const res = stmt.run(...params);
     insertId = Number(res.lastInsertRowid);
+  }
+
+  // If this was spending from handed over family money, update family_transfers
+  if (type === 'EXPENSE' && (familyWorkFlag === 1 || cleanGivenBy.toLowerCase().includes('father'))) {
+    await recordSpendingFromTransfer({ to_member: cleanMemberName, amount, is_family_work: true });
   }
 
   return await getTransactionById(insertId);
@@ -260,25 +616,27 @@ async function undoLastTransaction() {
   return last ? { ...last } : null;
 }
 
-// Remove all transactions & reset database
 async function clearAllTransactions() {
   await ensureReady();
   if (activeEngine === 'mysql') {
     await mysqlPool.query(`DELETE FROM transactions`);
     await mysqlPool.query(`DELETE FROM friend_dues`);
+    await mysqlPool.query(`DELETE FROM family_transfers`);
     await mysqlPool.query(`ALTER TABLE transactions AUTO_INCREMENT = 1`);
     await mysqlPool.query(`ALTER TABLE friend_dues AUTO_INCREMENT = 1`);
+    await mysqlPool.query(`ALTER TABLE family_transfers AUTO_INCREMENT = 1`);
   } else {
     sqliteDb.exec(`
       DELETE FROM transactions;
       DELETE FROM friend_dues;
-      DELETE FROM sqlite_sequence WHERE name IN ('transactions', 'friend_dues');
+      DELETE FROM family_transfers;
+      DELETE FROM sqlite_sequence WHERE name IN ('transactions', 'friend_dues', 'family_transfers');
     `);
   }
-  return { success: true, message: 'All transactions and dues deleted.' };
+  return { success: true, message: 'All transactions, dues, and family handovers cleared.' };
 }
 
-async function getTransactions({ limit = 100, offset = 0, type, category, search, startDate, endDate } = {}) {
+async function getTransactions({ limit = 100, offset = 0, type, category, sub_category, member_name, search, startDate, endDate } = {}) {
   await ensureReady();
   let query = `SELECT * FROM transactions WHERE 1=1`;
   const params = [];
@@ -291,6 +649,14 @@ async function getTransactions({ limit = 100, offset = 0, type, category, search
     query += ` AND category = ?`;
     params.push(category);
   }
+  if (sub_category) {
+    query += ` AND sub_category = ?`;
+    params.push(sub_category);
+  }
+  if (member_name) {
+    query += ` AND LOWER(member_name) LIKE ?`;
+    params.push(`%${member_name.toLowerCase().trim()}%`);
+  }
   if (startDate) {
     query += activeEngine === 'mysql' ? ` AND DATE(created_at) >= DATE(?)` : ` AND date(created_at) >= date(?)`;
     params.push(startDate);
@@ -300,9 +666,9 @@ async function getTransactions({ limit = 100, offset = 0, type, category, search
     params.push(endDate);
   }
   if (search) {
-    query += ` AND (description LIKE ? OR category LIKE ? OR raw_message LIKE ?)`;
+    query += ` AND (description LIKE ? OR category LIKE ? OR sub_category LIKE ? OR remarks LIKE ? OR raw_message LIKE ? OR member_name LIKE ?)`;
     const s = `%${search}%`;
-    params.push(s, s, s);
+    params.push(s, s, s, s, s, s);
   }
 
   query += ` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`;
@@ -539,6 +905,166 @@ async function getTradingStats() {
 
 /**
  * -----------------------------------------------------------------------------
+ * Family Agriculture, Health & Member Analytics Summary
+ * -----------------------------------------------------------------------------
+ */
+
+async function getFamilySummary() {
+  await ensureReady();
+
+  let agriExpenseTotal = 0;
+  let agriExpenseSubcategories = [];
+  let agriIncomeTotal = 0;
+  let agriIncomeSubcategories = [];
+  let healthExpenseTotal = 0;
+  let healthExpenseSubcategories = [];
+  let bankDepositTotal = 0;
+  let familyNeedsTotal = 0;
+  let memberBreakdown = [];
+  let activeTransfers = [];
+
+  if (activeEngine === 'mysql') {
+    // Agriculture Expenses
+    const [aeTotal] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Agriculture & Farming'`);
+    agriExpenseTotal = Number(aeTotal[0].total);
+
+    const [aeSubs] = await mysqlPool.query(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'EXPENSE' AND category = 'Agriculture & Farming'
+      GROUP BY sub_category ORDER BY total DESC
+    `);
+    agriExpenseSubcategories = aeSubs;
+
+    // Agriculture Income
+    const [aiTotal] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category = 'Agriculture Income / Crop Sale' OR category LIKE '%Govt Subsidy%')`);
+    agriIncomeTotal = Number(aiTotal[0].total);
+
+    const [aiSubs] = await mysqlPool.query(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'INCOME' AND (category = 'Agriculture Income / Crop Sale' OR category LIKE '%Govt Subsidy%')
+      GROUP BY sub_category ORDER BY total DESC
+    `);
+    agriIncomeSubcategories = aiSubs;
+
+    // Health Expenses
+    const [heTotal] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Health & Medical'`);
+    healthExpenseTotal = Number(heTotal[0].total);
+
+    const [heSubs] = await mysqlPool.query(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'EXPENSE' AND category = 'Health & Medical'
+      GROUP BY sub_category ORDER BY total DESC
+    `);
+    healthExpenseSubcategories = heSubs;
+
+    // Bank Deposits
+    const [bdTotal] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE category = 'Bank Deposit / Savings'`);
+    bankDepositTotal = Number(bdTotal[0].total);
+
+    // Family Needs & Kirana
+    const [fnTotal] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Family Needs & Kirana'`);
+    familyNeedsTotal = Number(fnTotal[0].total);
+
+    // Member-wise Breakdown
+    const [mBreak] = await mysqlPool.query(`
+      SELECT 
+        member_name,
+        SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END) AS total_income,
+        SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) AS total_expense,
+        COUNT(*) as transaction_count
+      FROM transactions
+      GROUP BY member_name
+      ORDER BY total_expense DESC
+    `);
+    memberBreakdown = mBreak;
+
+    const [trans] = await mysqlPool.query(`SELECT * FROM family_transfers ORDER BY status ASC, created_at DESC`);
+    activeTransfers = trans;
+
+  } else {
+    // SQLite
+    const aeRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Agriculture & Farming'`).get();
+    agriExpenseTotal = Number(aeRow.total);
+
+    agriExpenseSubcategories = sqliteDb.prepare(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'EXPENSE' AND category = 'Agriculture & Farming'
+      GROUP BY sub_category ORDER BY total DESC
+    `).all().map(r => ({ ...r }));
+
+    const aiRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category = 'Agriculture Income / Crop Sale' OR category LIKE '%Govt Subsidy%')`).get();
+    agriIncomeTotal = Number(aiRow.total);
+
+    agriIncomeSubcategories = sqliteDb.prepare(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'INCOME' AND (category = 'Agriculture Income / Crop Sale' OR category LIKE '%Govt Subsidy%')
+      GROUP BY sub_category ORDER BY total DESC
+    `).all().map(r => ({ ...r }));
+
+    const heRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Health & Medical'`).get();
+    healthExpenseTotal = Number(heRow.total);
+
+    healthExpenseSubcategories = sqliteDb.prepare(`
+      SELECT sub_category, COALESCE(SUM(amount), 0) AS total, COUNT(*) as count 
+      FROM transactions WHERE type = 'EXPENSE' AND category = 'Health & Medical'
+      GROUP BY sub_category ORDER BY total DESC
+    `).all().map(r => ({ ...r }));
+
+    const bdRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE category = 'Bank Deposit / Savings'`).get();
+    bankDepositTotal = Number(bdRow.total);
+
+    const fnRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'EXPENSE' AND category = 'Family Needs & Kirana'`).get();
+    familyNeedsTotal = Number(fnRow.total);
+
+    memberBreakdown = sqliteDb.prepare(`
+      SELECT 
+        member_name,
+        SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END) AS total_income,
+        SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END) AS total_expense,
+        COUNT(*) as transaction_count
+      FROM transactions
+      GROUP BY member_name
+      ORDER BY total_expense DESC
+    `).all().map(r => ({ ...r }));
+
+    activeTransfers = sqliteDb.prepare(`SELECT * FROM family_transfers ORDER BY status ASC, created_at DESC`).all().map(r => ({ ...r }));
+  }
+
+  // Calculate total internal handovers pending
+  let totalGivenByFather = 0;
+  let totalSpentOnFamilyWorks = 0;
+  let totalSpentOnPersonal = 0;
+  let totalHandoverRemaining = 0;
+
+  activeTransfers.forEach(t => {
+    totalGivenByFather += Number(t.amount || 0);
+    totalSpentOnFamilyWorks += Number(t.spent_on_family || 0);
+    totalSpentOnPersonal += Number(t.spent_on_personal || 0);
+    totalHandoverRemaining += Number(t.remaining_balance || 0);
+  });
+
+  return {
+    agriExpenseTotal,
+    agriExpenseSubcategories,
+    agriIncomeTotal,
+    agriIncomeSubcategories,
+    healthExpenseTotal,
+    healthExpenseSubcategories,
+    bankDepositTotal,
+    familyNeedsTotal,
+    memberBreakdown,
+    activeTransfers,
+    transfersSummary: {
+      totalGivenByFather,
+      totalSpentOnFamilyWorks,
+      totalSpentOnPersonal,
+      totalHandoverRemaining
+    }
+  };
+}
+
+/**
+ * -----------------------------------------------------------------------------
  * Analytics Statistics
  * -----------------------------------------------------------------------------
  */
@@ -566,10 +1092,10 @@ async function getStats() {
     totalIncome = Number(inc[0].total);
     totalExpense = Number(exp[0].total);
 
-    const [fAll] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Father%'`);
+    const [fAll] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category LIKE '%Father%' OR given_by LIKE '%Father%')`);
     totalFatherSupport = Number(fAll[0].total);
 
-    const [fMon] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Father%' AND DATE_FORMAT(created_at, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')`);
+    const [fMon] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category LIKE '%Father%' OR given_by LIKE '%Father%') AND DATE_FORMAT(created_at, '%Y-%m') = DATE_FORMAT(NOW(), '%Y-%m')`);
     fatherThisMonth = Number(fMon[0].total);
 
     const [gfAll] = await mysqlPool.query(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Grandfather%'`);
@@ -627,10 +1153,10 @@ async function getStats() {
     totalIncome = Number(incRow.total);
     totalExpense = Number(expRow.total);
 
-    const fAllRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Father%'`).get();
+    const fAllRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category LIKE '%Father%' OR given_by LIKE '%Father%')`).get();
     totalFatherSupport = Number(fAllRow.total);
 
-    const fMonRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Father%' AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')`).get();
+    const fMonRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND (category LIKE '%Father%' OR given_by LIKE '%Father%') AND strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')`).get();
     fatherThisMonth = Number(fMonRow.total);
 
     const gfAllRow = sqliteDb.prepare(`SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE type = 'INCOME' AND category LIKE '%Grandfather%'`).get();
@@ -672,6 +1198,7 @@ async function getStats() {
 
   const friendDuesSummary = await getFriendDuesSummary();
   const tradingStats = await getTradingStats();
+  const familySummary = await getFamilySummary();
 
   return {
     databaseEngine: activeEngine,
@@ -697,7 +1224,8 @@ async function getStats() {
     dailyTrend,
     monthlyComparison,
     friendDuesSummary,
-    tradingStats
+    tradingStats,
+    familySummary
   };
 }
 
@@ -721,7 +1249,8 @@ async function getDadReport() {
     spentThisMonth: stats.spentThisMonth,
     currentBalance: stats.currentBalance,
     categories: stats.categoryExpensesMonth,
-    tradingInvested: stats.tradingStats.investedThisMonth
+    tradingInvested: stats.tradingStats.investedThisMonth,
+    familySummary: stats.familySummary
   };
 }
 
@@ -733,7 +1262,7 @@ async function getDadReport() {
 
 async function exportCSV() {
   const rows = await getTransactions({ limit: 10000 });
-  const headers = ['ID', 'Date & Time', 'Type', 'Amount', 'Category', 'Description', 'Payment Method', 'Source', 'Raw WhatsApp Message'];
+  const headers = ['ID', 'Date & Time', 'Member', 'Phone', 'Type', 'Amount', 'Category', 'Sub-Category', 'Remarks / Description', 'Given By', 'Given To', 'Payment Method', 'Source', 'Raw WhatsApp Message'];
   
   const escapeCSV = (val) => {
     if (val === null || val === undefined) return '';
@@ -746,10 +1275,15 @@ async function exportCSV() {
     lines.push([
       r.id,
       escapeCSV(r.created_at),
+      escapeCSV(r.member_name),
+      escapeCSV(r.member_phone),
       r.type,
       r.amount,
       escapeCSV(r.category),
-      escapeCSV(r.description),
+      escapeCSV(r.sub_category),
+      escapeCSV(r.remarks || r.description),
+      escapeCSV(r.given_by),
+      escapeCSV(r.given_to),
       escapeCSV(r.payment_method),
       escapeCSV(r.source),
       escapeCSV(r.raw_message)
@@ -763,6 +1297,13 @@ module.exports = {
   ensureReady,
   getSetting,
   setSetting,
+  getFamilyMembers,
+  upsertFamilyMember,
+  getMemberByPhone,
+  getMemberByName,
+  addFamilyTransfer,
+  getFamilyTransfers,
+  recordSpendingFromTransfer,
   addTransaction,
   getTransactionById,
   deleteTransaction,
@@ -776,6 +1317,7 @@ module.exports = {
   deleteFriendDue,
   getFriendDuesSummary,
   getTradingStats,
+  getFamilySummary,
   getStats,
   getDadReport,
   exportCSV
