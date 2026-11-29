@@ -6,12 +6,14 @@ const QRCode = require('qrcode');
 const path = require('node:path');
 const fs = require('node:fs');
 const parser = require('./parser');
+const db = require('./db');
 
 let sock = null;
 let currentQR = null;
 let currentQRDataURL = null;
 let connectionStatus = 'disconnected'; // 'disconnected' | 'connecting' | 'qr_ready' | 'connected'
 let botUser = null;
+let lastDigestDate = null;
 const processedMessageIds = new Set();
 
 const authDir = path.resolve(__dirname, 'auth_info_baileys');
@@ -22,7 +24,7 @@ if (!fs.existsSync(authDir)) {
 // Check if message is a bot reply or known prefix to avoid self-loop
 function isBotReply(text) {
   if (!text) return true;
-  const botPrefixes = ['✅', '🎉', '💰', '📚', '📅', '📊', '❌', '🗑️', '❓', '👋', '⚠️'];
+  const botPrefixes = ['✅', '🎉', '💰', '📚', '📅', '📊', '❌', '🗑️', '❓', '👋', '⚠️', '🤝', '🎯', '📈', '🌙', '👴'];
   return botPrefixes.some(p => text.startsWith(p));
 }
 
@@ -42,6 +44,41 @@ function containsMedia(messageObj) {
     messageObj.protocolMessage
   );
 }
+
+// Nightly 10:00 PM Daily Digest
+function checkDailyDigest() {
+  if (!sock || connectionStatus !== 'connected' || !botUser) return;
+
+  const now = new Date();
+  const dateStr = now.toISOString().split('T')[0];
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+
+  // Trigger at 22:00 (10:00 PM) once per day
+  if (hours === 22 && minutes === 0 && lastDigestDate !== dateStr) {
+    lastDigestDate = dateStr;
+    const stats = db.getStats();
+    const selfJid = botUser.id.includes(':') ? `${botUser.id.split(':')[0]}@s.whatsapp.net` : botUser.id;
+
+    const digestMsg = `🌙 *Daily Nightly Wrap-Up (10:00 PM)*
+
+☕ *Spent Today:* ${parser.formatCurrency(stats.spentToday)}
+📉 *Spent This Month:* ${parser.formatCurrency(stats.spentThisMonth)}
+🎯 *Safe Daily Spend Tomorrow:* ${parser.formatCurrency(stats.safeDailySpend)}/day
+💳 *Wallet Balance:* ${parser.formatCurrency(stats.currentBalance)}
+
+${stats.safeDailySpend > 0 ? '✨ Good job keeping your student budget tracked. Rest well!' : '⚠️ Budget exceeded this month. Plan carefully tomorrow!'}
+Good night! 😴`;
+
+    sock.sendMessage(selfJid, { text: digestMsg }).catch(err => {
+      console.error('[WhatsApp] Failed to send nightly digest:', err.message);
+    });
+    console.log('[WhatsApp] Nightly 10 PM digest sent successfully.');
+  }
+}
+
+// Start digest interval check every 30 seconds
+setInterval(checkDailyDigest, 30000);
 
 async function startWhatsAppBot() {
   try {
@@ -103,7 +140,7 @@ async function startWhatsAppBot() {
         botUser = sock.user;
         console.log('\n🎉 [WhatsApp] Connected successfully as:', botUser?.id || 'Self');
         console.log('[WhatsApp] Privacy Filter: ON (Photos, videos, links, personal chats are BLOCKED).');
-        console.log('[WhatsApp] Only genuine student expenses and commands will be tracked.');
+        console.log('[WhatsApp] Student expense, family support, trading, and friend udhar tracking active.');
       }
     });
 
@@ -118,7 +155,6 @@ async function startWhatsAppBot() {
 
         // PRIVACY RULE 2: Completely ignore any media (photos, videos, audio, docs, stickers)
         if (containsMedia(msg.message)) {
-          // Strictly ignore - never store or read
           continue;
         }
 
@@ -149,11 +185,8 @@ async function startWhatsAppBot() {
         if (isBotReply(text)) continue;
 
         // PRIVACY RULE 4: Check if text is strictly a financial expense/income or command
-        // If not financial, handleMessage returns null -> IGNORE COMPLETELY!
         const reply = parser.handleMessage(text, 'WhatsApp');
         if (!reply) {
-          // Message is personal chat, question, random conversation, or friend message
-          // Silently do nothing. Never reply, never store in database!
           continue;
         }
 
@@ -161,7 +194,7 @@ async function startWhatsAppBot() {
 
         try {
           await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
-          console.log(`[WhatsApp] Expense Recorded: "${text.slice(0, 40)}" -> Replied.`);
+          console.log(`[WhatsApp] Processed: "${text.slice(0, 40)}" -> Replied.`);
         } catch (err) {
           console.error(`[WhatsApp] Error sending reply:`, err.message);
         }

@@ -109,6 +109,128 @@ app.get('/api/categories', (req, res) => {
   res.json({ success: true, data: config.CATEGORIES });
 });
 
+// API: Settings
+app.get('/api/settings', (req, res) => {
+  try {
+    const budget = db.getSetting('monthly_budget', config.DEFAULT_MONTHLY_BUDGET);
+    res.json({
+      success: true,
+      data: {
+        monthly_budget: Number(budget)
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/settings', (req, res) => {
+  try {
+    const { monthly_budget } = req.body;
+    if (monthly_budget !== undefined) {
+      db.setSetting('monthly_budget', monthly_budget);
+    }
+    res.json({ success: true, stats: db.getStats() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// API: Friend Udhar / Dues
+app.get('/api/dues', (req, res) => {
+  try {
+    const { status, friend_name } = req.query;
+    const dues = db.getFriendDues({ status, friend_name });
+    const summary = db.getFriendDuesSummary();
+    res.json({ success: true, data: dues, summary });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/dues', (req, res) => {
+  try {
+    const { friend_name, type, amount, reason } = req.body;
+    if (!friend_name || !type || !amount) {
+      return res.status(400).json({ success: false, error: 'Friend name, type (LENT/BORROWED), and amount are required' });
+    }
+
+    const created = db.addFriendDue({
+      friend_name,
+      type,
+      amount: parseFloat(amount),
+      reason: reason || ''
+    });
+
+    // Record corresponding wallet transaction
+    db.addTransaction({
+      type: type === 'LENT' ? 'EXPENSE' : 'INCOME',
+      amount: parseFloat(amount),
+      category: 'Friend / Refund',
+      description: `${type === 'LENT' ? 'Lent to' : 'Borrowed from'} ${friend_name}: ${reason || 'General'}`,
+      source: 'Web Dashboard'
+    });
+
+    res.json({ success: true, data: created, summary: db.getFriendDuesSummary(), stats: db.getStats() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/dues/:id/settle', (req, res) => {
+  try {
+    const settled = db.settleFriendDue(parseInt(req.params.id, 10));
+    if (!settled) {
+      return res.status(404).json({ success: false, error: 'Due not found' });
+    }
+
+    // Record wallet recovery transaction
+    db.addTransaction({
+      type: settled.type === 'LENT' ? 'INCOME' : 'EXPENSE',
+      amount: settled.amount,
+      category: 'Friend / Refund',
+      description: `Settled with friend ${settled.friend_name}`,
+      source: 'Web Dashboard'
+    });
+
+    res.json({ success: true, data: settled, summary: db.getFriendDuesSummary(), stats: db.getStats() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/dues/:id', (req, res) => {
+  try {
+    const deleted = db.deleteFriendDue(parseInt(req.params.id, 10));
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Due record not found' });
+    }
+    res.json({ success: true, data: deleted, summary: db.getFriendDuesSummary() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// API: Trading & Investments
+app.get('/api/trading', (req, res) => {
+  try {
+    const stats = db.getTradingStats();
+    res.json({ success: true, data: stats });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// API: Dad / Family Accountability Report
+app.get('/api/reports/dad', (req, res) => {
+  try {
+    const report = db.getDadReport();
+    res.json({ success: true, data: report });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // API: WhatsApp connection status & QR
 app.get('/api/whatsapp/status', (req, res) => {
   try {
@@ -143,7 +265,7 @@ app.post('/api/simulate', (req, res) => {
 // Start server
 const server = app.listen(config.PORT, '0.0.0.0', () => {
   console.log(`\n============================================================`);
-  console.log(`🚀 Student Daily Expense & Father Support Tracker Running!`);
+  console.log(`🚀 Student Daily Expense, Family Support & Trading Tracker!`);
   console.log(`📊 Local Web Dashboard: http://localhost:${config.PORT}`);
   console.log(`============================================================\n`);
 

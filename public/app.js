@@ -1,10 +1,11 @@
-// app.js - Client-side logic for Student Daily Expense Tracker
+// app.js - Client-side logic for Student Daily Expense, Family Support, Trading & Udhar Tracker
 
 let categoriesData = { INCOME: [], EXPENSE: [] };
 let categoryChartInstance = null;
 let trendChartInstance = null;
 let monthlyChartInstance = null;
 let searchTimeout = null;
+let currentDadReportText = '';
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
@@ -12,7 +13,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadStats();
   await loadTransactions();
   startWhatsAppStatusPolling();
+  registerPWA();
 });
+
+// Register PWA service worker
+function registerPWA() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(err => {
+      // PWA service worker registration optional
+    });
+  }
+}
 
 // Format currency
 function formatCurrency(amount) {
@@ -115,6 +126,7 @@ async function submitQuickAdd(e) {
 function updateModalCategories() {
   const type = document.querySelector('input[name="modalType"]:checked')?.value || 'EXPENSE';
   const modalCat = document.getElementById('modalCategory');
+  if (!modalCat) return;
   modalCat.innerHTML = '';
 
   const list = type === 'INCOME' ? categoriesData.INCOME : categoriesData.EXPENSE;
@@ -135,21 +147,50 @@ async function loadStats() {
 
     const stats = json.data;
 
-    // Update KPI Cards
+    // 1. Wallet Balance KPI
     const balEl = document.getElementById('statBalance');
     balEl.textContent = formatCurrency(stats.currentBalance);
     if (stats.currentBalance < 0) {
-      balEl.className = 'text-2xl lg:text-3xl font-extrabold text-rose-500';
-      document.getElementById('statBalanceDesc').textContent = '⚠️ Negative balance! Expenses exceed money received.';
+      balEl.className = 'text-2xl font-extrabold text-rose-500';
+      document.getElementById('statBalanceDesc').textContent = '⚠️ Negative balance! Check pending dues.';
     } else {
-      balEl.className = 'text-2xl lg:text-3xl font-extrabold text-emerald-400';
-      document.getElementById('statBalanceDesc').textContent = 'Net remaining wallet amount';
+      balEl.className = 'text-2xl font-extrabold text-emerald-400';
+      document.getElementById('statBalanceDesc').textContent = 'Net remaining in wallet';
     }
 
+    // 2. Family Support (Father + Grandfather)
+    const totalFamily = stats.totalFatherSupport + stats.totalGrandfatherSupport;
+    document.getElementById('statFamilyTotal').textContent = formatCurrency(totalFamily);
     document.getElementById('statFatherSupport').textContent = formatCurrency(stats.totalFatherSupport);
-    document.getElementById('statFatherMonth').textContent = formatCurrency(stats.fatherThisMonth);
-    document.getElementById('statMonthExpense').textContent = formatCurrency(stats.spentThisMonth);
-    document.getElementById('statTodayExpense').textContent = formatCurrency(stats.spentToday);
+    document.getElementById('statGrandfatherSupport').textContent = formatCurrency(stats.totalGrandfatherSupport);
+
+    // 3. Monthly Budget & Safe Daily Spend Target
+    document.getElementById('statSafeDailySpend').innerHTML = `${formatCurrency(stats.safeDailySpend)}<span class="text-xs text-slate-400 font-normal">/day</span>`;
+    document.getElementById('statBudgetDaysLeft').textContent = `${stats.daysRemaining} days left`;
+    document.getElementById('statBudgetRemaining').textContent = formatCurrency(stats.budgetRemaining);
+    document.getElementById('statMonthlyBudget').textContent = formatCurrency(stats.monthlyBudget);
+    
+    const bar = document.getElementById('statBudgetBar');
+    if (bar) {
+      bar.style.width = `${Math.min(100, stats.budgetUsedPercent)}%`;
+      bar.className = stats.budgetUsedPercent > 90 ? 'bg-rose-500 h-1.5 rounded-full' : (stats.budgetUsedPercent > 70 ? 'bg-amber-400 h-1.5 rounded-full' : 'bg-emerald-400 h-1.5 rounded-full');
+    }
+
+    // 4. Trading & Stocks KPI
+    document.getElementById('statTradingInvested').textContent = formatCurrency(stats.tradingStats.totalInvested);
+    document.getElementById('statTradingProfits').textContent = `+${formatCurrency(stats.tradingStats.totalProfits)}`;
+
+    // 5. Friends Udhar KPI
+    const netDue = stats.friendDuesSummary.netFriendBalance;
+    const netDueEl = document.getElementById('statNetFriendDue');
+    netDueEl.textContent = formatCurrency(netDue);
+    if (netDue >= 0) {
+      netDueEl.className = 'text-2xl font-extrabold text-purple-400';
+    } else {
+      netDueEl.className = 'text-2xl font-extrabold text-rose-400';
+    }
+    document.getElementById('statFriendToReceive').textContent = formatCurrency(stats.friendDuesSummary.totalLentPending);
+    document.getElementById('statFriendToPay').textContent = formatCurrency(stats.friendDuesSummary.totalBorrowedPending);
 
     // Update Charts
     renderCharts(stats);
@@ -244,7 +285,7 @@ function renderCharts(stats) {
         labels: months.length ? months : ['This Month'],
         datasets: [
           {
-            label: 'Income / Father Support (₹)',
+            label: 'Family Support / Income (₹)',
             data: incomes.length ? incomes : [0],
             backgroundColor: '#3b82f6',
             borderRadius: 6
@@ -297,7 +338,10 @@ async function loadTransactions() {
 // Get Category Style Class
 function getCategoryClass(category) {
   const cat = (category || '').toLowerCase();
+  if (cat.includes('grandfather') || cat.includes('dada') || cat.includes('nana')) return 'cat-grandfather';
   if (cat.includes('father') || cat.includes('income')) return 'cat-father';
+  if (cat.includes('trading') || cat.includes('invest') || cat.includes('stock')) return 'cat-trading';
+  if (cat.includes('friend') || cat.includes('udhar')) return 'cat-friend';
   if (cat.includes('fee') || cat.includes('college')) return 'cat-college';
   if (cat.includes('rent') || cat.includes('stay')) return 'cat-rent';
   if (cat.includes('food') || cat.includes('mess')) return 'cat-food';
@@ -398,6 +442,284 @@ function debounceSearch() {
   }, 300);
 }
 
+/**
+ * -----------------------------------------------------------------------------
+ * Friends & Udhar Tracker UI Logic
+ * -----------------------------------------------------------------------------
+ */
+
+async function loadFriendDues() {
+  const statusFilter = document.getElementById('filterDueStatus')?.value || '';
+  try {
+    const url = statusFilter ? `/api/dues?status=${statusFilter}` : '/api/dues';
+    const res = await fetch(url);
+    const json = await res.json();
+    if (!json.success) return;
+
+    // Render Summary Cards
+    const summaryCards = document.getElementById('friendSummaryCards');
+    if (summaryCards) {
+      const s = json.summary;
+      summaryCards.innerHTML = `
+        <div class="bg-slate-800/90 border border-slate-700/60 rounded-xl p-4">
+          <span class="text-xs text-slate-400">Total Friends Owe You</span>
+          <div class="text-xl font-bold text-emerald-400 mt-1">${formatCurrency(s.totalLentPending)}</div>
+          <p class="text-[10px] text-slate-500 mt-0.5">Money to receive from friends</p>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/60 rounded-xl p-4">
+          <span class="text-xs text-slate-400">Total You Owe Friends</span>
+          <div class="text-xl font-bold text-rose-400 mt-1">${formatCurrency(s.totalBorrowedPending)}</div>
+          <p class="text-[10px] text-slate-500 mt-0.5">Money to return to friends</p>
+        </div>
+        <div class="bg-slate-800/90 border border-slate-700/60 rounded-xl p-4">
+          <span class="text-xs text-slate-400">Net Friends Balance</span>
+          <div class="text-xl font-bold ${s.netFriendBalance >= 0 ? 'text-purple-400' : 'text-rose-400'} mt-1">${formatCurrency(s.netFriendBalance)}</div>
+          <p class="text-[10px] text-slate-500 mt-0.5">${s.netFriendBalance >= 0 ? 'You are in profit with friends' : 'You have pending debt with friends'}</p>
+        </div>
+      `;
+    }
+
+    // Render Table
+    const tbody = document.getElementById('duesTableBody');
+    if (!tbody) return;
+
+    if (!json.data || json.data.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="7" class="py-8 text-center text-slate-500">
+            No friend dues found. Click "+ Add Due / Lent" or send "lent 200 rahul" on WhatsApp!
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = json.data.map(d => {
+      const isLent = d.type === 'LENT';
+      const isPending = d.status === 'PENDING';
+      const typeBadge = isLent
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">🟢 LENT (Owes you)</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">🔴 BORROWED (You owe)</span>`;
+
+      const statusBadge = isPending
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">PENDING</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-700 text-slate-400">SETTLED</span>`;
+
+      const settleBtn = isPending
+        ? `<button onclick="settleFriendDue(${d.id})" class="bg-emerald-600/30 hover:bg-emerald-600 text-emerald-300 hover:text-white px-2 py-1 rounded text-[11px] font-medium transition">✓ Mark Settled</button>`
+        : `<span class="text-slate-500 text-[11px]">Settled ${formatDate(d.settled_at)}</span>`;
+
+      return `
+        <tr class="hover:bg-slate-800/50 transition border-b border-slate-700/30">
+          <td class="py-3 px-4 text-slate-400 whitespace-nowrap">${formatDate(d.created_at)}</td>
+          <td class="py-3 px-4 font-bold text-white">${d.friend_name}</td>
+          <td class="py-3 px-4">${typeBadge}</td>
+          <td class="py-3 px-4 font-extrabold text-white">${formatCurrency(d.amount)}</td>
+          <td class="py-3 px-4 text-slate-300">${d.reason || 'General'}</td>
+          <td class="py-3 px-4">${statusBadge}</td>
+          <td class="py-3 px-4 text-right space-x-1">
+            ${settleBtn}
+            <button onclick="deleteFriendDue(${d.id})" class="text-slate-500 hover:text-rose-400 transition p-1" title="Delete">✕</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+  } catch (err) {
+    console.error('Failed to load friend dues:', err);
+  }
+}
+
+async function submitFriendDue(e) {
+  e.preventDefault();
+  const type = document.querySelector('input[name="dueType"]:checked').value;
+  const friend_name = document.getElementById('dueFriendName').value.trim();
+  const amount = document.getElementById('dueAmount').value;
+  const reason = document.getElementById('dueReason').value.trim();
+
+  try {
+    const res = await fetch('/api/dues', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ friend_name, type, amount, reason })
+    });
+    const json = await res.json();
+    if (json.success) {
+      closeModal('dueModal');
+      document.getElementById('addDueForm').reset();
+      await loadFriendDues();
+      await loadStats();
+      await loadTransactions();
+    } else {
+      alert(json.error || 'Failed to save due');
+    }
+  } catch (err) {
+    console.error('Submit due error:', err);
+  }
+}
+
+async function settleFriendDue(id) {
+  try {
+    const res = await fetch(`/api/dues/${id}/settle`, { method: 'POST' });
+    const json = await res.json();
+    if (json.success) {
+      await loadFriendDues();
+      await loadStats();
+      await loadTransactions();
+    }
+  } catch (err) {
+    console.error('Settle error:', err);
+  }
+}
+
+async function deleteFriendDue(id) {
+  if (!confirm('Are you sure you want to delete this due record?')) return;
+  try {
+    const res = await fetch(`/api/dues/${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (json.success) {
+      await loadFriendDues();
+      await loadStats();
+    }
+  } catch (err) {
+    console.error('Delete due error:', err);
+  }
+}
+
+/**
+ * -----------------------------------------------------------------------------
+ * Trading & Stocks Portfolio UI Logic
+ * -----------------------------------------------------------------------------
+ */
+
+async function loadTradingPortfolio() {
+  try {
+    const res = await fetch('/api/trading');
+    const json = await res.json();
+    if (!json.success) return;
+
+    const t = json.data;
+    document.getElementById('tradingTotalInvested').textContent = formatCurrency(t.totalInvested);
+    document.getElementById('tradingTotalProfits').textContent = `+${formatCurrency(t.totalProfits)}`;
+    document.getElementById('tradingNetCapital').textContent = formatCurrency(t.netTradingCapital);
+
+    const tbody = document.getElementById('tradingTableBody');
+    if (!tbody) return;
+
+    if (!t.recentTrading || t.recentTrading.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="4" class="py-8 text-center text-slate-500">
+            No trading transactions recorded yet. Send "invested 3000 in trading" or "trading profit 1200" on WhatsApp!
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = t.recentTrading.map(row => {
+      const isIncome = row.type === 'INCOME';
+      const badge = isIncome
+        ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400">PROFIT / GAIN</span>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/20 text-teal-400">CAPITAL INVESTED</span>`;
+      const amountColor = isIncome ? 'text-emerald-400' : 'text-slate-200';
+
+      return `
+        <tr class="hover:bg-slate-800/50 transition border-b border-slate-700/30">
+          <td class="py-3 px-4 text-slate-400">${formatDate(row.created_at)}</td>
+          <td class="py-3 px-4">${badge}</td>
+          <td class="py-3 px-4 font-bold ${amountColor}">${(isIncome ? '+' : '-') + formatCurrency(row.amount)}</td>
+          <td class="py-3 px-4 text-slate-300">${row.description || row.category}</td>
+        </tr>
+      `;
+    }).join('');
+
+  } catch (err) {
+    console.error('Failed to load trading portfolio:', err);
+  }
+}
+
+/**
+ * -----------------------------------------------------------------------------
+ * Dad & Family Accountability Report Logic
+ * -----------------------------------------------------------------------------
+ */
+
+async function loadDadReport() {
+  try {
+    const res = await fetch('/api/reports/dad');
+    const json = await res.json();
+    if (!json.success) return;
+
+    const r = json.data;
+    let catLines = '';
+    for (const c of r.categories) {
+      catLines += `• ${c.category.padEnd(26)} : ${formatCurrency(c.total)}\n`;
+    }
+
+    const reportText = 
+`👨‍👦 STUDENT MONTHLY FAMILY ACCOUNTABILITY REPORT
+📅 Period: ${r.monthName}
+────────────────────────────────────────────────────
+📥 FAMILY SUPPORT RECEIVED:
+• Father Support       : ${formatCurrency(r.fatherThisMonth)}
+• Grandfather Support  : ${formatCurrency(r.grandFatherThisMonth)}
+💰 Total Family Support : ${formatCurrency(r.totalFamilySupportThisMonth)}
+────────────────────────────────────────────────────
+📤 EXPENDITURES SUMMARY:
+${catLines || 'No expenses recorded yet.\n'}
+────────────────────────────────────────────────────
+💸 Total Spent This Month     : ${formatCurrency(r.spentThisMonth)}
+💳 Remaining Wallet Balance   : ${formatCurrency(r.currentBalance)}
+${r.tradingInvested > 0 ? `📈 Invested in Trading Account : ${formatCurrency(r.tradingInvested)}\n` : ''}────────────────────────────────────────────────────
+✅ Verified with Student Daily Expense Tracker.`;
+
+    currentDadReportText = reportText;
+    const container = document.getElementById('dadReportContainer');
+    if (container) {
+      container.textContent = reportText;
+    }
+  } catch (err) {
+    console.error('Failed to load dad report:', err);
+  }
+}
+
+function copyDadReport() {
+  if (!currentDadReportText) return;
+  navigator.clipboard.writeText(currentDadReportText).then(() => {
+    alert('✅ Report copied to clipboard! You can now paste and send it to your Dad on WhatsApp.');
+  }).catch(() => {
+    alert('Please copy the text manually from the screen.');
+  });
+}
+
+/**
+ * -----------------------------------------------------------------------------
+ * Budget Setting Logic
+ * -----------------------------------------------------------------------------
+ */
+
+async function submitBudget(e) {
+  e.preventDefault();
+  const monthly_budget = parseFloat(document.getElementById('inputMonthlyBudget').value);
+  if (isNaN(monthly_budget) || monthly_budget <= 0) return;
+
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ monthly_budget })
+    });
+    const json = await res.json();
+    if (json.success) {
+      closeModal('budgetModal');
+      await loadStats();
+    }
+  } catch (err) {
+    console.error('Update budget error:', err);
+  }
+}
+
 // Tab Switching
 function switchTab(tabName) {
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -415,6 +737,11 @@ function switchTab(tabName) {
   if (activePane) {
     activePane.classList.remove('hidden');
   }
+
+  // Load specific tab data on switch
+  if (tabName === 'friends') loadFriendDues();
+  if (tabName === 'trading') loadTradingPortfolio();
+  if (tabName === 'dadreport') loadDadReport();
 }
 
 // Modal Control
@@ -552,6 +879,12 @@ async function sendSimulatedMessage(e) {
       // Refresh stats and table
       await loadStats();
       await loadTransactions();
+      if (!document.getElementById('tab-friends').classList.contains('hidden')) {
+        loadFriendDues();
+      }
+      if (!document.getElementById('tab-trading').classList.contains('hidden')) {
+        loadTradingPortfolio();
+      }
     }
   } catch (err) {
     console.error('Simulate error:', err);

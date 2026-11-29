@@ -1,0 +1,10 @@
+{
+  "name": "Student Daily Expense Tracker",
+  "short_name": "ExpenseTracker",
+  "description": "Student Daily Expense, Family Support, Trading & Friends Udhar Tracker",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#10b981",
+  "orientation": "portrait"
+}
