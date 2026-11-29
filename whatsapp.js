@@ -1,5 +1,5 @@
 // whatsapp.js - WhatsApp multi-device bot connection with Strict Privacy & Media Filters
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const qrcodeTerminal = require('qrcode-terminal');
 const QRCode = require('qrcode');
@@ -86,15 +86,28 @@ async function startWhatsAppBot() {
     console.log('[WhatsApp] Initializing connection...');
 
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
-    const { version, isLatest } = await fetchLatestBaileysVersion();
+
+    let version = [2, 3000, 1017531287];
+    let isLatest = false;
+    try {
+      const v = await fetchLatestBaileysVersion();
+      version = v.version;
+      isLatest = v.isLatest;
+    } catch (e) {
+      console.warn('[WhatsApp] Using built-in WA version.');
+    }
     console.log(`[WhatsApp] Using WA v${version.join('.')}, isLatest: ${isLatest}`);
 
     sock = makeWASocket({
       version,
       logger: pino({ level: 'silent' }), // Suppress noisy protocol logs
-      printQRInTerminal: false,
+      printQRInTerminal: true, // Always print QR in terminal for quick scanning
       auth: state,
-      browser: ['Daily Expense Tracker', 'Desktop', '1.0.0']
+      browser: Browsers.windows('Desktop'),
+      syncFullHistory: false,
+      connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 0,
+      keepAliveIntervalMs: 30000
     });
 
     sock.ev.on('creds.update', saveCreds);
@@ -122,16 +135,17 @@ async function startWhatsAppBot() {
 
       if (connection === 'close') {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
-        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-        console.log(`[WhatsApp] Connection closed. Reason code: ${statusCode}. Reconnecting: ${shouldReconnect}`);
+        const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+        console.log(`[WhatsApp] Connection closed. Reason code: ${statusCode}. Logged out: ${isLoggedOut}`);
         connectionStatus = 'disconnected';
         currentQR = null;
         currentQRDataURL = null;
 
-        if (shouldReconnect) {
-          setTimeout(startWhatsAppBot, 5000);
+        if (isLoggedOut) {
+          console.log('[WhatsApp] Session expired or unlinked. Auto-clearing session to generate fresh QR code...');
+          await resetSession();
         } else {
-          console.log('[WhatsApp] You logged out. Delete auth_info_baileys to scan new QR code.');
+          setTimeout(startWhatsAppBot, 5000);
         }
       } else if (connection === 'open') {
         connectionStatus = 'connected';
@@ -208,6 +222,30 @@ async function startWhatsAppBot() {
   }
 }
 
+async function resetSession() {
+  try {
+    if (sock) {
+      try { sock.end(undefined); } catch (e) {}
+      sock = null;
+    }
+    connectionStatus = 'disconnected';
+    currentQR = null;
+    currentQRDataURL = null;
+    botUser = null;
+
+    if (fs.existsSync(authDir)) {
+      fs.rmSync(authDir, { recursive: true, force: true });
+      fs.mkdirSync(authDir, { recursive: true });
+    }
+    console.log('[WhatsApp] Session files cleared. Starting fresh bot for new QR...');
+    setTimeout(startWhatsAppBot, 1000);
+    return { success: true, message: 'Session reset. Fresh QR code is generating...' };
+  } catch (err) {
+    console.error('[WhatsApp] Reset session error:', err);
+    return { success: false, error: err.message };
+  }
+}
+
 function getStatus() {
   return {
     status: connectionStatus,
@@ -219,5 +257,6 @@ function getStatus() {
 
 module.exports = {
   startWhatsAppBot,
+  resetSession,
   getStatus
 };

@@ -249,6 +249,16 @@ app.get('/api/whatsapp/status', (req, res) => {
   }
 });
 
+// API: Reset WhatsApp session and generate new QR
+app.post('/api/whatsapp/reset', async (req, res) => {
+  try {
+    const result = await whatsapp.resetSession();
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // API: Test / Simulate WhatsApp message from Web UI
 app.post('/api/simulate', async (req, res) => {
   try {

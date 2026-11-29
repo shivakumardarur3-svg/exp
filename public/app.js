@@ -872,6 +872,26 @@ function startWhatsAppStatusPolling() {
   setInterval(check, 3000);
 }
 
+// Reset WhatsApp Session to generate a fresh QR Code
+async function resetWhatsAppQR() {
+  if (!confirm('This will clear any old WhatsApp pairing and generate a fresh QR Code. Continue?')) return;
+  try {
+    document.getElementById('qrLoading').classList.remove('hidden');
+    document.getElementById('qrContainer').classList.add('hidden');
+    document.getElementById('qrConnected').classList.add('hidden');
+    
+    const res = await fetch('/api/whatsapp/reset', { method: 'POST' });
+    const json = await res.json();
+    if (json.success) {
+      // Polling will detect the new QR in 2-3 seconds
+    } else {
+      alert(json.error || 'Failed to reset WhatsApp session');
+    }
+  } catch (err) {
+    console.error('Reset WhatsApp error:', err);
+  }
+}
+
 // Simulated WhatsApp Message in Web Browser
 async function sendSimulatedMessage(e) {
   e.preventDefault();
