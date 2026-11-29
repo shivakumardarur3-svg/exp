@@ -1,5 +1,5 @@
-// parser.js - Intelligent NLP Financial Parser
-// Handles Multi-Member Family, Agriculture, Crop Mandi, Health, Bank Deposits, Internal Handovers & Student Expenses
+// parser.js - Intelligent Financial NLP Parser for Joint Family & Individual Students
+// Handles Dad, Uncle, Shiva, Brother, Sister & Mother accounts separately with shared agriculture pool
 const config = require('./config');
 const db = require('./db');
 
@@ -7,9 +7,6 @@ function formatCurrency(amount) {
   return `${config.CURRENCY_SYMBOL}${Number(amount || 0).toLocaleString('en-IN')}`;
 }
 
-/**
- * Filter non-financial messages strictly for privacy
- */
 function isFinancialIntent(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     return false;
@@ -23,18 +20,17 @@ function isFinancialIntent(rawText) {
   }
 
   // 2. REJECT if message is too long
-  if (text.length > 220) {
+  if (text.length > 240) {
     return false;
   }
 
-  // 3. REJECT if multiple lines / paragraphs
   if (text.split('\n').length > 5) {
     return false;
   }
 
   const lower = text.toLowerCase().trim();
 
-  // 4. ALLOW recognized commands & greetings
+  // 3. ALLOW recognized commands & greetings
   const commands = [
     'hi', 'hello', 'hey', 'hii', 'menu', 'form', 'start',
     'records', 'record', 'all records',
@@ -45,67 +41,60 @@ function isFinancialIntent(rawText) {
     'agri', 'farm', 'kheti', 'crops', 'agriculture',
     'health', 'medical', 'hospital', 'doctor',
     'handover', 'handovers', 'transfer', 'transfers', 'work status',
-    'family', 'members'
+    'students', 'student', 'education', 'family', 'members'
   ];
 
   if (commands.includes(lower)) {
     return true;
   }
 
-  // 5. Allow structured form prefixes
-  if (/^(expense|income|invest|profit|lent|borrow|due|work|family|personal|handover|transfer):\s*/i.test(text)) {
+  // 4. Allow structured form prefixes
+  if (/^(expense|income|invest|profit|lent|borrow|due|work|family|personal|handover|transfer|edu):\s*/i.test(text)) {
     return true;
   }
 
-  // 6. Must have an amount (number) or settle keyword
+  // 5. Must have an amount or settle
   const hasAmount = /(?:(?:rs\.?|inr|₹)\s*)?\d+(?:\.\d+)?(?:\s*k\b)?/i.test(text);
   if (!hasAmount && !lower.startsWith('settle')) {
     return false;
   }
 
-  // 7. Explicit prefix like +5000, -50, #50, /5000, ₹50, rs 100
   if (text.startsWith('+') || text.startsWith('-') || text.startsWith('#') || text.startsWith('/')) {
     return true;
   }
 
-  // 8. Explicit financial verbs & categories (Student + Family + Agriculture + Medical)
   const financialKeywords = [
-    // General
+    // General & Family
     'spent', 'paid', 'spend', 'buy', 'bought', 'cost', 'credited', 'received', 'got', 'stipend', 'scholarship',
-    // Family
-    'father', 'dad', 'papa', 'appaji', 'daddy', 'mom', 'parents', 'grandfather', 'grandpa', 'dada', 'dadi', 'nana', 'nani', 'ajja', 'thatha', 'brother', 'mother',
+    'father', 'dad', 'papa', 'appaji', 'uncle', 'chacha', 'chikkappa', 'doddappa', 'mom', 'mother', 'brother', 'sister', 'parents', 'grandfather', 'grandpa',
+    // Student Education & College/School
+    'fee', 'fees', 'college', 'school', 'exam', 'semester', 'admission', 'tuition', 'coaching', 'uniform',
+    'book', 'books', 'xerox', 'photocopy', 'print', 'notes', 'record', 'pen', 'stationery', 'notebook', 'practical',
+    'mess', 'canteen', 'tea', 'chai', 'coffee', 'lunch', 'dinner', 'breakfast', 'snacks', 'samosa', 'maggi', 'dosa',
+    'rent', 'room', 'hostel', 'pg', 'bus', 'auto', 'metro', 'train', 'petrol', 'fuel', 'pass', 'recharge',
     // Agriculture Expenses
-    'seeds', 'seed', 'beej', 'bittana', 'fertilizer', 'fertilizers', 'khata', 'urea', 'dap', 'potash', 'khad', 'gobar', 'manure',
+    'seeds', 'seed', 'beej', 'bittana', 'fertilizer', 'fertilizers', 'khata', 'urea', 'dap', 'potash', 'khad', 'gobar',
     'pesticide', 'insecticide', 'dawa', 'aushadha', 'spray', 'fungicide',
     'tractor', 'diesel', 'ploughing', 'rotavator', 'harvester', 'tiller', 'plow',
     'coolie', 'kooli', 'labour', 'labor', 'workers', 'weeding', 'harvesting',
-    'borewell', 'motor', 'pump', 'drip', 'pipe', 'starter',
+    'borewell', 'motor', 'pump', 'drip', 'pipe',
     // Agriculture Income / Crops
-    'cotton', 'hatti', 'kapas', 'paddy', 'bhatta', 'rice', 'jowar', 'jola', 'maize', 'corn', 'sugarcane', 'wheat',
-    'mandi', 'market yard', 'apmc', 'harvest', 'crop sale', 'crop', 'vegetables', 'mirchi', 'chilli', 'onion', 'tomato',
-    'milk', 'dairy', 'pm kisan', 'subsidy',
+    'cotton', 'hatti', 'kapas', 'paddy', 'bhatta', 'rice', 'jowar', 'jola', 'maize', 'sugarcane', 'wheat',
+    'mandi', 'market yard', 'apmc', 'harvest', 'crop sale', 'vegetables', 'mirchi', 'milk', 'dairy', 'pm kisan',
     // Banking & Handovers
     'deposit', 'deposited', 'bank', 'canara', 'gramin', 'manipur', 'manappuram', 'sbi', 'account', 'transfer', 'transferred', 'gave to', 'given to', 'handover',
     // Health & Medical
     'doctor', 'hospital', 'clinic', 'medicine', 'medicines', 'tablets', 'pharmacy', 'medical', 'injection', 'bp', 'sugar',
     // Family Needs
     'ration', 'kirana', 'groceries', 'gas cylinder', 'lpg', 'electricity', 'current bill',
-    // Student & Trading
-    'trading', 'trade', 'groww', 'zerodha', 'angel', 'upstox', 'stocks', 'invest', 'invested', 'crypto', 'portfolio', 'profit',
-    'lent', 'gave', 'borrow', 'borrowed', 'took', 'return', 'returned', 'settle', 'settled', 'udhar', 'due', 'dues',
-    'rent', 'room', 'hostel', 'pg', 'fee', 'fees', 'college', 'exam',
-    'food', 'mess', 'lunch', 'dinner', 'breakfast', 'tea', 'chai', 'coffee', 'canteen', 'snack',
-    'book', 'books', 'xerox', 'photocopy', 'print', 'notes',
-    'bus', 'auto', 'metro', 'petrol', 'fuel', 'cab', 'ola', 'uber', 'rapido', 'ticket',
-    'recharge', 'wifi'
+    // Trading & Udhar
+    'trading', 'trade', 'groww', 'zerodha', 'angel', 'upstox', 'stocks', 'invest', 'invested', 'profit',
+    'lent', 'gave', 'borrow', 'borrowed', 'took', 'return', 'returned', 'settle', 'settled', 'udhar', 'due', 'dues'
   ];
 
   return financialKeywords.some(kw => lower.includes(kw));
 }
 
-/**
- * Extract amount from text
- */
 function extractAmount(text) {
   const kMatch = text.match(/(?:(?:rs\.?|inr|₹)\s*)?(\d+(?:\.\d+)?)\s*k\b/i);
   if (kMatch) {
@@ -130,16 +119,16 @@ function extractAmount(text) {
 }
 
 /**
- * Detect Category and Sub-Category with precision
+ * Detect Category and Sub-Category with precision for Joint Family & Students
  */
-function detectCategoryAndSub(text, type, defaultMemberRole = '') {
+function detectCategoryAndSub(text, type, memberRole = '') {
   const lower = text.toLowerCase();
+  const isStudent = memberRole.toLowerCase().includes('student');
 
   // -------------------------------------------------------------
-  // INCOME CLASSIFICATION
+  // INCOME CLASSIFICATION (Shared Joint Family Pool)
   // -------------------------------------------------------------
   if (type === 'INCOME') {
-    // 1. Agriculture Crop Sales & Mandi
     if (/cotton|hatti|kapas/.test(lower)) {
       return { category: 'Agriculture Income / Crop Sale', subCategory: 'Cotton Sale (Hatti)' };
     }
@@ -158,36 +147,21 @@ function detectCategoryAndSub(text, type, defaultMemberRole = '') {
     if (/mandi|market yard|apmc|harvest|crop|vegetables?|mirchi|chilli|onion|tomato/.test(lower)) {
       return { category: 'Agriculture Income / Crop Sale', subCategory: 'Harvest Mandi Sale' };
     }
-
-    // 2. Bank Deposits & Accounts
     if (/deposit|deposited|bank|canara|gramin|manipur|manappuram|sbi|fd|savings/.test(lower)) {
       return { category: 'Bank Deposit / Savings', subCategory: 'Bank Deposit Account' };
     }
-
-    // 3. Family Internal Transfers (Money received from Father to do works)
-    if (/father gave|daddy gave|appaji gave|handover|work funds|received from father/.test(lower)) {
-      return { category: 'Family Internal Transfer', subCategory: 'Handover from Father' };
+    if (/father gave|daddy gave|appaji gave|uncle gave|handover|received from father|received from uncle/.test(lower)) {
+      return { category: 'Father / Family Allocation', subCategory: 'Family Fund Allocation' };
     }
-
-    // 4. Grandfather Support
     if (/grandfather|grandpa|dada|dadi|nana|nani|ajja|thatha/.test(lower)) {
       return { category: 'Grandfather Support / Family Gift', subCategory: 'Family Gift' };
     }
-
-    // 5. Father Pocket Money / Support
-    if (/father|dad|papa|appaji|daddy|parents|pocket/.test(lower)) {
-      return { category: 'Father Support / Pocket Money', subCategory: 'Student Pocket Money' };
-    }
-
-    // 6. Trading
     if (/trading|trade|stock|groww|zerodha|profit|gain/.test(lower)) {
-      return { category: 'Trading Profits / Gains', subCategory: 'Stock / Trading Gain' };
+      return { category: 'Trading Profits / Gains', subCategory: 'Trading Profit' };
     }
-
-    if (/scholarship|stipend|internship|prize/.test(lower)) {
+    if (/scholarship|stipend|internship/.test(lower)) {
       return { category: 'Scholarship / Stipend', subCategory: 'Academic Stipend' };
     }
-
     if (/friend|borrow|return|returned|refund|lent/.test(lower)) {
       return { category: 'Friend / Refund', subCategory: 'Friend Refund' };
     }
@@ -196,10 +170,30 @@ function detectCategoryAndSub(text, type, defaultMemberRole = '') {
   }
 
   // -------------------------------------------------------------
-  // EXPENSE CLASSIFICATION
+  // EXPENSE CLASSIFICATION (Separate Students vs Shared Farm/Family)
   // -------------------------------------------------------------
 
-  // 1. Agriculture & Farming
+  // 1. Student Education Fees
+  if (/fee|fees|tuition|exam|semester|admission|registration|coaching|uniform/.test(lower)) {
+    return { category: 'Student Education & Fees', subCategory: 'College / School Tuition Fees' };
+  }
+
+  // 2. Student Books & Study Material
+  if (/book|books|xerox|photocopy|print|notes|record|pen|stationery|pencil|practical|lab record|drawing/.test(lower)) {
+    return { category: 'Student Books & Study Material', subCategory: 'Textbooks & Reference Books' };
+  }
+
+  // 3. Student Mess & Food
+  if (/mess|canteen|tea|chai|coffee|snacks|lunch|dinner|breakfast|samosa|maggi|biscuit|swiggy|zomato|dosa|biryani|hotel|restaurant/.test(lower)) {
+    return { category: 'Student Food & Mess', subCategory: 'Canteen Lunch & Snacks' };
+  }
+
+  // 4. Student Room & Stay
+  if (/room|hostel|pg|landlord|room rent|stay/.test(lower)) {
+    return { category: 'Student Room & Stay', subCategory: 'Room Rent' };
+  }
+
+  // 5. Agriculture & Farming (Shared Joint Family Pool)
   if (/seed|seeds|beej|bittana/.test(lower)) {
     return { category: 'Agriculture & Farming', subCategory: 'Seeds (Beej)' };
   }
@@ -222,7 +216,7 @@ function detectCategoryAndSub(text, type, defaultMemberRole = '') {
     return { category: 'Agriculture & Farming', subCategory: 'General Farm Expense' };
   }
 
-  // 2. Health & Medical
+  // 6. Health & Medical
   if (/doctor|hospital|clinic|appointment|consultation/.test(lower)) {
     return { category: 'Health & Medical', subCategory: 'Doctor Consultation' };
   }
@@ -233,7 +227,7 @@ function detectCategoryAndSub(text, type, defaultMemberRole = '') {
     return { category: 'Health & Medical', subCategory: 'Medical Tests & Scans' };
   }
 
-  // 3. Family Needs & Kirana
+  // 7. Family Needs & Kirana
   if (/ration|kirana|groceries|grocery|dal|oil|rice|atta|sugar|wheat flour/.test(lower)) {
     return { category: 'Family Needs & Kirana', subCategory: 'Ration & Kirana Groceries' };
   }
@@ -244,41 +238,30 @@ function detectCategoryAndSub(text, type, defaultMemberRole = '') {
     return { category: 'Family Needs & Kirana', subCategory: 'Electricity Bill' };
   }
 
-  // 4. Trading & Investments
+  // 8. Trading & Demat
   if (/trading|invest|invested|stocks?|groww|zerodha|angel|upstox|crypto|shares/.test(lower)) {
     return { category: 'Trading & Investments', subCategory: 'Demat Investment' };
   }
 
-  // 5. College & Student Life
-  if (/fee|fees|college|exam|tuition|semester|admission|id card|fine|penalty/.test(lower)) {
-    return { category: 'College Fees & Exams', subCategory: 'College Fees' };
-  }
-  if (/rent|room|hostel|pg|landlord|owner|flat|room rent/.test(lower)) {
-    return { category: 'Room Rent & Stay', subCategory: 'Room Rent' };
-  }
-  if (/food|mess|lunch|dinner|breakfast|tea|chai|coffee|canteen|snack|samosa|maggi|biscuit|swiggy|zomato|hotel|restaurant|egg|milk|fruits|juice|water|dosa|biryani|roti/.test(lower)) {
-    return { category: 'Food & Mess', subCategory: 'Food & Mess' };
-  }
-  if (/book|books|study|xerox|photocopy|print|notes|record|pen|stationery|pencil|calculator|lab|project|assignment|drawing|benchmark/.test(lower)) {
-    return { category: 'College Work & Study', subCategory: 'Study & Xerox' };
-  }
+  // 9. Travel & Transport
   if (/bus|auto|rickshaw|metro|train|petrol|fuel|bike|cab|uber|ola|rapido|ticket|pass/.test(lower)) {
     return { category: 'Travel & Transport', subCategory: 'Travel & Transport' };
   }
-  if (/recharge|wifi|net|internet|haircut|clothes|shopping|movie|laundry|soap|shampoo|gym|watch|shoe/.test(lower)) {
-    return { category: 'Personal & Utilities', subCategory: 'Personal & Lifestyle' };
+
+  // 10. Personal & Lifestyle
+  if (/recharge|wifi|net|internet|haircut|clothes|shopping|movie|laundry|soap|shampoo|gym|shoe/.test(lower)) {
+    return { category: 'Personal & Utilities', subCategory: 'Personal & Utilities' };
   }
 
-  // If sender is Father, default unclassified expense to Family Needs
-  if (defaultMemberRole === 'Father') {
-    return { category: 'Family Needs & Kirana', subCategory: 'Home Utilities & Maintenance' };
+  if (isStudent) {
+    return { category: 'Student Books & Study Material', subCategory: 'Study & Xerox' };
   }
 
   return { category: 'Other Expense', subCategory: 'General Expense' };
 }
 
 /**
- * Handle Udhar / Friend Split commands
+ * Handle Udhar / Friend Split
  */
 async function handleFriendDues(text) {
   const returnMatch = text.match(/(?:settled?|returned?)\s+([a-zA-Z]+)(?:\s+(\d+))?/i) ||
@@ -310,13 +293,11 @@ async function handleFriendDues(text) {
 💵 Amount Cleared: +${formatCurrency(res.totalSettled)}
 
 📊 *Your Updated Records:*
-🟢 Total to Receive from Friends: ${formatCurrency(friendSummary.totalLentPending)}
-🔴 Total You Owe Friends: ${formatCurrency(friendSummary.totalBorrowedPending)}
-⚖️ Net Pending with Friends: ${formatCurrency(friendSummary.netFriendBalance)}
+🟢 Total to Receive: ${formatCurrency(friendSummary.totalLentPending)}
+🔴 Total You Owe: ${formatCurrency(friendSummary.totalBorrowedPending)}
 💳 *Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 
-  // Lent to friend
   const lentMatch = text.match(/(?:lent|gave|give|paid\s+for|lent:)\s+(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i) ||
                     text.match(/(\d+)\s+lent\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
   if (lentMatch) {
@@ -336,20 +317,12 @@ async function handleFriendDues(text) {
     });
 
     const friendSummary = await db.getFriendDuesSummary();
-    const stats = await db.getStats();
-
-    return `🤝 *Friend Udhar Tracked (You Lent Money)*
+    return `🤝 *Friend Udhar Tracked (Lent)*
 👤 Friend: *${friend}*
 💸 Amount: -${formatCurrency(amount)}
-📝 Reason: ${reason}
-🟢 *${friend} owes you:* ${formatCurrency(amount)}
-
-📊 *Your Updated Records:*
-⚖️ *Total Pending from Friends:* ${formatCurrency(friendSummary.totalLentPending)}
-💳 *Remaining Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
+🟢 *${friend} owes you:* ${formatCurrency(amount)}`;
   }
 
-  // Borrowed from friend
   const borrowMatch = text.match(/(?:borrowed|took|got\s+loan|borrow:)\s+(\d+)\s+(?:from\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
   if (borrowMatch) {
     const amount = parseFloat(borrowMatch[1]);
@@ -368,78 +341,76 @@ async function handleFriendDues(text) {
     });
 
     const friendSummary = await db.getFriendDuesSummary();
-    const stats = await db.getStats();
-
-    return `🤝 *Friend Udhar Tracked (You Borrowed Money)*
+    return `🤝 *Friend Udhar Tracked (Borrowed)*
 👤 Friend: *${friend}*
 💵 Amount: +${formatCurrency(amount)}
-📝 Reason: ${reason}
-🔴 *You owe ${friend}:* ${formatCurrency(amount)}
-
-📊 *Your Updated Records:*
-⚖️ *Total You Owe Friends:* ${formatCurrency(friendSummary.totalBorrowedPending)}
-💳 *New Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
+🔴 *You owe ${friend}:* ${formatCurrency(amount)}`;
   }
 
   return null;
 }
 
 /**
- * Handle Internal Money Handover (Father gives money to family member to do works)
+ * Handle Allocations from Dad or Uncle to Children / Members
  */
 async function handleFamilyHandover(text, senderName) {
-  // Pattern: "father gave 5000 to shiva for farm work" or "daddy gave 3000 to shiva" or "handover: 5000 to shiva for fertilizer"
+  // Pattern: "father gave 3000 to brother for college" or "uncle gave 2000 to sister" or "dad gave 5000 to shiva"
   const handoverMatch = text.match(/(?:handover|transfer):\s*(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i) ||
-                        text.match(/(?:father|daddy|appaji|gave)\s+(?:gave\s+)?(?:rs\.?\s*)?(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
+                        text.match(/(?:father|dad|papa|appaji|uncle|chacha|gave)\s+(?:gave\s+)?(?:rs\.?\s*)?(\d+)\s+(?:to\s+)?([a-zA-Z]+)(?:\s+(?:for\s+)?(.+))?/i);
 
   if (handoverMatch) {
     const amount = parseFloat(handoverMatch[1]);
-    const recipient = handoverMatch[2];
-    const purpose = handoverMatch[3] ? handoverMatch[3].trim() : 'Family & Farm Works';
+    let recipient = handoverMatch[2].trim();
+    const purpose = handoverMatch[3] ? handoverMatch[3].trim() : 'Education & Family Works';
 
-    // 1. Add transfer record
+    // Normalize recipient name
+    if (/shiva/i.test(recipient)) recipient = 'Shiva';
+    else if (/brother/i.test(recipient)) recipient = 'Brother';
+    else if (/sister/i.test(recipient)) recipient = 'Sister';
+    else if (/mother|mom/i.test(recipient)) recipient = 'Mother';
+
+    const giver = /uncle|chacha/i.test(text) ? "Dad's Brother / Uncle" : 'Father / Dad';
+
+    // 1. Record transfer
     const transfer = await db.addFamilyTransfer({
-      from_member: 'Father',
+      from_member: giver,
       to_member: recipient,
       amount,
       purpose
     });
 
-    // 2. Add income transaction to recipient's tracking
+    // 2. Add income transaction credited to recipient's student account
     await db.addTransaction({
       type: 'INCOME',
       amount,
-      category: 'Family Internal Transfer',
-      sub_category: 'Handover from Father',
-      description: `Funds from Father to ${recipient} for ${purpose}`,
+      category: 'Father / Family Allocation',
+      sub_category: `Allocation from ${giver}`,
+      description: `Funds from ${giver} to ${recipient} for ${purpose}`,
       remarks: `Handover funds: ${purpose}`,
       member_name: recipient,
-      given_by: 'Father',
+      given_by: giver,
       given_to: recipient,
       source: 'WhatsApp'
     });
 
-    const familySummary = await db.getFamilySummary();
-
-    return `👨‍👦 *Family Fund Handover Recorded!*
-💰 *Amount Handed Over:* ${formatCurrency(amount)}
-👨 *Given By:* Father
+    return `👨‍👦 *Family Fund Allocation Recorded!*
+💰 *Amount Given:* ${formatCurrency(amount)}
+👨 *Given By:* ${giver}
 👤 *Handed To:* *${recipient}*
-📝 *Purpose / Remarks:* ${purpose}
+📝 *Purpose:* ${purpose}
 
-📊 *MEMBER CASH IN HAND STATUS:*
-💵 *Total Cash with ${recipient}:* ${formatCurrency(transfer.remaining_balance)}
-🌾 *Active Family Handovers:* ${familySummary.activeTransfers.length} pending tasks
+📊 *${recipient.toUpperCase()}'S ACCOUNT:*
+💵 *Total Cash in Hand with ${recipient}:* ${formatCurrency(transfer.remaining_balance)}
 💡 *To spend from this money:*
-• For Farm/Family work, type: \`work: 1500 for diesel\`
-• For personal need, type: \`personal: 100 tea\``;
+• For college/school: type directly e.g. \`500 books\` or \`1200 exam fee\`
+• For family/farm work: type \`work: 1000 for fertilizer\``;
   }
 
   return null;
 }
 
 /**
- * Main Message Handler with Full Member Awareness & Remarks Mapping
+ * Main Message Handler with Full Member Awareness & Separate Student Tracking
  */
 async function handleMessage(rawText, source = 'WhatsApp', memberMeta = {}) {
   if (!isFinancialIntent(rawText)) {
@@ -451,18 +422,21 @@ async function handleMessage(rawText, source = 'WhatsApp', memberMeta = {}) {
 
   const memberName = memberMeta.memberName || 'Shiva';
   const memberPhone = memberMeta.memberPhone || '';
-  const memberRole = memberMeta.memberRole || (memberName.toLowerCase().includes('father') ? 'Father' : 'Student');
-  const isFather = memberRole === 'Father' || memberName.toLowerCase().includes('father');
+  const memberRole = memberMeta.memberRole || (memberName.toLowerCase().includes('father') ? 'Father / Head of Family' : 'Student');
+  
+  const isHead = /father|dad|uncle|head/i.test(memberRole) || /father|dad|uncle/i.test(memberName);
+  const isStudent = /student/i.test(memberRole) || /shiva|brother|sister/i.test(memberName);
 
-  // 1. "HI" / "HELLO" / "MENU" / "FORM" -> Show Tailored Interactive Entry Form & Records
+  // 1. GREETING ("HI" / "HELLO" / "MENU" / "START")
   if (lower === 'hi' || lower === 'hello' || lower === 'hey' || lower === 'hii' || 
       lower === 'menu' || lower === 'form' || lower === 'start' || lower === 'help' || lower === '?') {
     
     const stats = await db.getStats();
     const fam = stats.familySummary;
 
-    if (isFather) {
-      return `👋 *Namaste Appaji / Father! Welcome to Family & Farm Tracker*
+    // A. For Father or Uncle (Joint Family Agriculture & Allocations)
+    if (isHead) {
+      return `👋 *Namaste ${memberName}! Welcome to Joint Family & Farm Tracker*
 👤 *User:* ${memberName} (${memberRole})
 
 📋 *COPY, FILL & SEND TO RECORD:*
@@ -473,88 +447,85 @@ async function handleMessage(rawText, source = 'WhatsApp', memberMeta = {}) {
 \`800 coolie for weeding\`
 \`2500 cotton seeds\`
 
-💰 *Agriculture Income & Mandi:*
+💰 *Crop Sales & Mandi Income:*
 \`50000 sold cotton in mandi\`
 \`15000 paddy crop sale\`
 \`3500 dairy milk bill\`
 
-🏥 *Health & Medical:*
+👨‍👦 *Give Money to Children / Students:*
+\`Gave 3000 to brother for college fees\`
+\`Gave 2000 to sister for books\`
+\`Gave 5000 to shiva for mess & farm work\`
+
+🏥 *Health & Family:*
 \`1200 doctor fee and medicines\`
-\`850 bp tablets from pharmacy\`
-
-🏦 *Bank Deposits & Accounts:*
 \`25000 deposited in bank account\`
-
-👨‍👦 *Give Money to Family Member for Works:*
-\`Gave 5000 to shiva for farm work\`
 ────────────────────────
 
-📊 *FAMILY & FARM RECORDS SNAPSHOT:*
+📊 *JOINT FAMILY OVERVIEW:*
 🌾 *Total Farm Expenses:* ${formatCurrency(fam.agriExpenseTotal)}
 💰 *Total Farm Income:* ${formatCurrency(fam.agriIncomeTotal)}
-🏥 *Health Expenses:* ${formatCurrency(fam.healthExpenseTotal)}
 🏦 *Bank Deposits:* ${formatCurrency(fam.bankDepositTotal)}
-💳 *Family Wallet Balance:* ${formatCurrency(stats.currentBalance)}
+💳 *Joint Family Balance:* ${formatCurrency(stats.currentBalance)}
 
-🔍 *Quick Commands:*
-• Send \`agri\` - Farm seeds, fertilizer, tractor breakdown
-• Send \`health\` - Medical bills & doctors
-• Send \`handover\` - Money given to members & remaining cash
-• Send \`family\` - All family members' spend`;
+🔍 *Commands:* Send \`agri\` (farm report), \`students\` (children's spending), \`handover\` (cash with children).`;
     }
 
-    // Shiva / Student greeting
-    return `👋 *Hello ${memberName}! Welcome to Your Daily Expense & Family Tracker*
+    // B. For Students (Shiva, Brother, Sister) - Maintained Completely Separately!
+    const studentData = fam.studentsSummary?.find(s => s.name.toLowerCase().includes(memberName.toLowerCase())) || {};
+
+    return `👋 *Hello ${memberName}! Welcome to Your Student Expense Tracker*
 👤 *User:* ${memberName} (${memberRole})
 
-📋 *ENTRY FORM (Copy, fill & send to record):*
+📋 *STUDENT ENTRY FORM (Copy, fill & send):*
 ────────────────────────
-💸 *Personal Student Expense:*
-\`Expense: 50 chai\`
-\`Expense: 120 canteen lunch\`
-\`Expense: 450 engineering xerox\`
+📚 *Education & College/School:*
+\`500 college textbooks\`
+\`250 xerox and practical notes\`
+\`1200 semester exam fee\`
+\`350 stationery and pens\`
 
-🌾 *Spend From Father's Handed-Over Money:*
-\`Work: 1500 for tractor diesel\`
-\`Work: 2000 for fertilizer\`
-\`Personal: 100 tea from cash in hand\`
+☕ *Mess, Food & Living:*
+\`50 chai\`
+\`120 canteen lunch\`
+\`4500 room / hostel rent\`
 
-👨‍👦 *Received Money / Support:*
-\`Income: 5000 from father\`
-\`Income: 2000 from grandfather\`
-
-🤝 *Friends Udhar:*
-\`Lent: 200 to rahul\`
-\`Borrow: 500 from amit\`
-\`Settle: rahul 200\`
-
-📈 *Trading Portfolio:*
-\`Invest: 3000 in zerodha\`
-\`Profit: 1200 in trading\`
+🚜 *Spend From Family Money for Farm Works:*
+\`work: 1500 for tractor diesel\`
+\`work: 2000 for fertilizer\`
+\`personal: 100 tea\`
 ────────────────────────
 
-📊 *YOUR LIVE RECORDS RIGHT NOW:*
-💳 *Wallet Balance:* ${formatCurrency(stats.currentBalance)}
-☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
-📉 *Spent This Month:* ${formatCurrency(stats.spentThisMonth)}
-🎯 *Safe Daily Spend:* ${formatCurrency(stats.safeDailySpend)}/day
-🌾 *Farm Expenses Total:* ${formatCurrency(fam.agriExpenseTotal)}
-👨‍👦 *Total Father Support:* ${formatCurrency(stats.totalFatherSupport)}
+📊 *YOUR SEPARATE STUDENT ACCOUNT (${memberName.toUpperCase()}):*
+💵 *Cash in Hand Remaining:* ${formatCurrency(studentData.cashInHand || 0)}
+📚 *Education Spent:* ${formatCurrency(studentData.educationSpent || 0)}
+☕ *Living & Mess Spent:* ${formatCurrency(studentData.livingSpent || 0)}
+📉 *Total You Spent:* ${formatCurrency(studentData.totalSpent || 0)}
+💳 *Your Account Balance:* ${formatCurrency(studentData.balance || 0)}
 
-🔍 *Quick Record Commands:*
-• Send \`today\` - Today's full spending list
-• Send \`month\` - Month category breakdown
-• Send \`bal\` - Live balance check
-• Send \`agri\` - Farm & crop expenses
-• Send \`handover\` - Cash handed over by Father & balance in hand
-• Send \`udhar\` - Who owes you money
-• Send \`dad report\` - Clean summary for parents`;
+🔍 *Commands:* Send \`today\` (today's list), \`month\` (month spend), \`records\` (full records).`;
   }
 
-  // 2. AGRICULTURE / FARM SUMMARY
+  // 2. STUDENTS EXPANSION SUMMARY
+  if (lower === 'students' || lower === 'student' || lower === 'education') {
+    const fam = (await db.getStats()).familySummary;
+    const list = (fam.studentsSummary || []).map(s => 
+      `🎓 *${s.name}* (Student):
+   📚 Education: ${formatCurrency(s.educationSpent)}
+   ☕ Living & Mess: ${formatCurrency(s.livingSpent)}
+   📉 Total Spent: ${formatCurrency(s.totalSpent)}
+   💵 Cash in Hand Left: *${formatCurrency(s.cashInHand)}*`
+    ).join('\n\n');
+
+    return `📚 *SEPARATE STUDENTS EXPENSE SUMMARY:*
+${list}
+
+👨‍👦 *Total Cash in Hand with Students:* ${formatCurrency(fam.transfersSummary.totalHandoverRemaining)}`;
+  }
+
+  // 3. AGRICULTURE SUMMARY
   if (lower === 'agri' || lower === 'farm' || lower === 'kheti' || lower === 'crops') {
-    const stats = await db.getStats();
-    const fam = stats.familySummary;
+    const fam = (await db.getStats()).familySummary;
 
     let expenseLines = fam.agriExpenseSubcategories.length > 0
       ? fam.agriExpenseSubcategories.map(s => `• ${s.sub_category || 'General'}: ${formatCurrency(s.total)}`).join('\n')
@@ -564,127 +535,88 @@ async function handleMessage(rawText, source = 'WhatsApp', memberMeta = {}) {
       ? fam.agriIncomeSubcategories.map(s => `• ${s.sub_category || 'General'}: ${formatCurrency(s.total)}`).join('\n')
       : '• No crop sales logged yet';
 
-    return `🌾 *AGRICULTURE & FARMING FINANCIAL REPORT*
+    return `🌾 *JOINT FAMILY AGRICULTURE & FARM REPORT*
 
 💸 *Farm Expenses (${formatCurrency(fam.agriExpenseTotal)}):*
 ${expenseLines}
 
-💰 *Crop Sales & Mandi Income (${formatCurrency(fam.agriIncomeTotal)}):*
+💰 *Crop & Mandi Receipts (${formatCurrency(fam.agriIncomeTotal)}):*
 ${incomeLines}
 
-⚖️ *Net Farm Profit / Balance:* ${formatCurrency(fam.agriIncomeTotal - fam.agriExpenseTotal)}`;
+⚖️ *Net Farm Profit:* ${formatCurrency(fam.agriIncomeTotal - fam.agriExpenseTotal)}`;
   }
 
-  // 3. HEALTH & MEDICAL SUMMARY
-  if (lower === 'health' || lower === 'medical' || lower === 'hospital' || lower === 'doctor') {
-    const stats = await db.getStats();
-    const fam = stats.familySummary;
-
-    let lines = fam.healthExpenseSubcategories.length > 0
-      ? fam.healthExpenseSubcategories.map(s => `• ${s.sub_category || 'Doctor / Meds'}: ${formatCurrency(s.total)}`).join('\n')
-      : '• No medical expenses recorded yet';
-
-    return `🏥 *FAMILY HEALTH & MEDICAL EXPENSE REPORT*
-💸 *Total Medical Spending:* ${formatCurrency(fam.healthExpenseTotal)}
-
-📋 *Breakdown:*
-${lines}
-💳 *Current Balance:* ${formatCurrency(stats.currentBalance)}`;
-  }
-
-  // 4. HANDOVER / WORK STATUS
+  // 4. HANDOVER / TRANSFERS SUMMARY
   if (lower === 'handover' || lower === 'handovers' || lower === 'transfer' || lower === 'transfers' || lower === 'work status') {
     const fam = (await db.getStats()).familySummary;
     const active = fam.activeTransfers;
 
     if (active.length === 0) {
-      return `👨‍👦 *Family Fund Handovers:*
-ℹ️ No active fund handovers currently pending.
-All funds handed over by Father have been accounted for!`;
+      return `👨‍👦 *Family Fund Allocations:*
+ℹ️ No active fund handovers pending. All funds given to children have been accounted for!`;
     }
 
-    const list = active.slice(0, 5).map(t => 
+    const list = active.slice(0, 6).map(t => 
       `• *${t.from_member} ➔ ${t.to_member}*: ${formatCurrency(t.amount)}
   📝 Purpose: ${t.purpose || 'Works'}
-  🌾 Spent on Works: ${formatCurrency(t.spent_on_family)}
-  ☕ Personal: ${formatCurrency(t.spent_on_personal)}
+  🌾 Spent Works: ${formatCurrency(t.spent_on_family)} | ☕ Personal: ${formatCurrency(t.spent_on_personal)}
   💵 *Left in Hand: ${formatCurrency(t.remaining_balance)}*`
     ).join('\n\n');
 
-    return `👨‍👦 *FAMILY FUND HANDOVERS & CASH IN HAND:*
+    return `👨‍👦 *FAMILY MONEY HANDOVERS & CASH IN HAND:*
 ${list}
 
-📊 *Total Cash in Hand with Members:* ${formatCurrency(fam.transfersSummary.totalHandoverRemaining)}`;
+📊 *Total Cash in Hand Across Members:* ${formatCurrency(fam.transfersSummary.totalHandoverRemaining)}`;
   }
 
-  // 5. FAMILY MEMBERS SUMMARY
-  if (lower === 'family' || lower === 'members') {
-    const stats = await db.getStats();
-    const members = await db.getFamilyMembers();
-    const breakdown = stats.familySummary.memberBreakdown;
-
-    const list = members.map(m => {
-      const b = breakdown.find(x => x.member_name.toLowerCase().includes(m.name.toLowerCase())) || {};
-      return `👤 *${m.name}* (${m.role}):
-   Spent: ${formatCurrency(b.total_expense || 0)} | Received: ${formatCurrency(b.total_income || 0)}`;
-    }).join('\n\n');
-
-    return `👨‍👩‍👦 *FAMILY MEMBERS SUMMARY:*
-${list}
-
-💳 *Total Family Balance:* ${formatCurrency(stats.currentBalance)}`;
-  }
-
-  // 6. ALL RECORDS command
+  // 5. ALL RECORDS
   if (lower === 'records' || lower === 'record' || lower === 'all records') {
     const stats = await db.getStats();
     const fam = stats.familySummary;
-    const trading = stats.tradingStats;
-    const friends = stats.friendDuesSummary;
 
-    return `📊 *ALL FINANCIAL RECORDS AT A GLANCE:*
+    return `📊 *JOINT FAMILY FINANCIAL RECORDS:*
 
-💳 *Wallet Balance:* ${formatCurrency(stats.currentBalance)}
-📈 *Total Income:* ${formatCurrency(stats.totalIncome)}
-📉 *Total Expenses:* ${formatCurrency(stats.totalExpense)}
-
-🌾 *Agriculture & Farming:*
-• Expenses: ${formatCurrency(fam.agriExpenseTotal)}
-• Mandi & Crops: ${formatCurrency(fam.agriIncomeTotal)}
-
-🏥 *Family Health:* ${formatCurrency(fam.healthExpenseTotal)}
+💳 *Shared Family Balance:* ${formatCurrency(stats.currentBalance)}
+🌾 *Farm Expenses:* ${formatCurrency(fam.agriExpenseTotal)}
+💰 *Crop & Mandi Income:* ${formatCurrency(fam.agriIncomeTotal)}
+🏥 *Health Expenses:* ${formatCurrency(fam.healthExpenseTotal)}
 🏦 *Bank Deposits:* ${formatCurrency(fam.bankDepositTotal)}
-👨‍👦 *Father Support:* ${formatCurrency(stats.totalFatherSupport)}
-👴 *Grandfather Support:* ${formatCurrency(stats.totalGrandfatherSupport)}
 
-📈 *Trading Portfolio:*
-• Capital: ${formatCurrency(trading.netTradingCapital)} (Invested: ${formatCurrency(trading.totalInvested)}, Profit: ${formatCurrency(trading.totalProfits)})
+🎓 *Separate Student Expansions:*
+${fam.studentsSummary?.map(s => `• *${s.name}*: Spent ${formatCurrency(s.totalSpent)} (Cash in Hand: ${formatCurrency(s.cashInHand)})`).join('\n')}
 
-🤝 *Friends Udhar:*
-• To Receive: ${formatCurrency(friends.totalLentPending)}
-• You Owe: ${formatCurrency(friends.totalBorrowedPending)}
-• Net Pending: ${formatCurrency(friends.netFriendBalance)}`;
+🤝 *Friends Udhar Net:* ${formatCurrency(stats.friendDuesSummary.netFriendBalance)}`;
   }
 
-  // 7. BALANCE command
+  // 6. BALANCE
   if (lower === 'bal' || lower === 'balance' || lower === 'wallet' || lower === 'status') {
     const stats = await db.getStats();
-    return `💳 *Live Wallet Balance:* ${formatCurrency(stats.currentBalance)}
+    const fam = stats.familySummary;
+    const studentData = fam.studentsSummary?.find(s => s.name.toLowerCase().includes(memberName.toLowerCase())) || {};
+
+    if (isStudent) {
+      return `💳 *Student Balance (${memberName}):* ${formatCurrency(studentData.balance || 0)}
+💵 *Cash in Hand with You:* ${formatCurrency(studentData.cashInHand || 0)}
+📚 Education Spent: ${formatCurrency(studentData.educationSpent || 0)}
+☕ Living Spent: ${formatCurrency(studentData.livingSpent || 0)}
+📉 Total You Spent: ${formatCurrency(studentData.totalSpent || 0)}`;
+    }
+
+    return `💳 *Joint Family Balance:* ${formatCurrency(stats.currentBalance)}
 📈 Total Income: ${formatCurrency(stats.totalIncome)}
 📉 Total Expenses: ${formatCurrency(stats.totalExpense)}
-☕ Spent Today: ${formatCurrency(stats.spentToday)}
-📉 Spent This Month: ${formatCurrency(stats.spentThisMonth)}
-💡 Safe Daily Spend: ${formatCurrency(stats.safeDailySpend)}/day`;
+🌾 Farm Outflow: ${formatCurrency(fam.agriExpenseTotal)}
+💰 Farm Inflow: ${formatCurrency(fam.agriIncomeTotal)}`;
   }
 
-  // 8. TODAY command
+  // 7. TODAY
   if (lower === 'today') {
-    const transactions = await db.getTransactions({ limit: 15 });
+    const transactions = await db.getTransactions({ limit: 20 });
     const todayStr = new Date().toISOString().split('T')[0];
     const todayList = transactions.filter(t => t.created_at.startsWith(todayStr));
 
     if (todayList.length === 0) {
-      return `📅 *Today's Transactions:*\n\nNo transactions recorded today yet. Type e.g. \`50 chai\` or \`3000 fertilizer\` to log an entry!`;
+      return `📅 *Today's Transactions:*\n\nNo transactions recorded today yet. Type e.g. \`500 books\` or \`3000 fertilizer\` to log an entry!`;
     }
 
     let totalSpent = 0;
@@ -697,27 +629,7 @@ ${list}
     return `📅 *Today's Transactions:*\n\n${list}\n\n💸 *Total Spent Today:* ${formatCurrency(totalSpent)}`;
   }
 
-  // 9. DAD / FAMILY REPORT
-  if (lower === 'dad report' || lower === 'father report' || lower === 'family report') {
-    const report = await db.getDadReport();
-    let breakdownStr = '';
-    if (report.categories && report.categories.length > 0) {
-      breakdownStr = report.categories.map(c => `• ${c.category}: ${formatCurrency(c.total)} (${c.count} items)`).join('\n');
-    }
-
-    return `📋 *FAMILY ACCOUNTABILITY REPORT (${report.monthName})*
-👨 *User:* ${memberName}
-
-👨‍👦 *Total Received from Father:* ${formatCurrency(report.fatherThisMonth)}
-👴 *Received from Grandfather:* ${formatCurrency(report.grandFatherThisMonth)}
-💸 *Total Spent This Month:* ${formatCurrency(report.spentThisMonth)}
-💳 *Current Balance Remaining:* ${formatCurrency(report.currentBalance)}
-
-📂 *Where Money Was Spent:*
-${breakdownStr}`;
-  }
-
-  // 10. UNDO command
+  // 8. UNDO
   if (lower === 'undo' || lower === 'cancel') {
     const undone = await db.undoLastTransaction();
     if (!undone) {
@@ -725,23 +637,23 @@ ${breakdownStr}`;
     }
     const stats = await db.getStats();
     return `🗑️ *Last Transaction Reverted!*
-Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)} (${undone.sub_category || undone.category})
+Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)} (${undone.sub_category || undone.category}) [${undone.member_name}]
 💰 *Updated Balance:* ${formatCurrency(stats.currentBalance)}`;
   }
 
-  // 11. Check for Family Handover first (e.g. "Father gave 5000 to shiva")
+  // 9. Check for Family Handover first (e.g. "Father gave 3000 to brother")
   const handoverResult = await handleFamilyHandover(text, memberName);
   if (handoverResult) {
     return handoverResult;
   }
 
-  // 12. Check for Friend Udhar Actions (Lent / Borrowed / Settled)
+  // 10. Check for Friend Udhar Actions
   const friendResult = await handleFriendDues(text);
   if (friendResult) {
     return friendResult;
   }
 
-  // 13. SPENDING FROM HANDED-OVER MONEY ("work: 1500 for diesel" or "personal: 100 tea")
+  // 11. SPENDING FROM HANDED-OVER FAMILY FUNDS ("work: 1500 for diesel" or "personal: 100 tea")
   let isFamilyWorkSpend = 0;
   let forceType = null;
   let cleanInput = text;
@@ -760,19 +672,16 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
   } else if (/^income:\s*/i.test(cleanInput)) {
     forceType = 'INCOME';
     cleanInput = cleanInput.replace(/^income:\s*/i, '');
-  } else if (/^invest:\s*/i.test(cleanInput)) {
+  } else if (/^edu:\s*/i.test(cleanInput)) {
     forceType = 'EXPENSE';
-    cleanInput = cleanInput.replace(/^invest:\s*/i, 'invested in ');
-  } else if (/^profit:\s*/i.test(cleanInput)) {
-    forceType = 'INCOME';
-    cleanInput = cleanInput.replace(/^profit:\s*/i, 'trading profit ');
+    cleanInput = cleanInput.replace(/^edu:\s*/i, 'college ');
   }
 
-  // 14. DETECT TRANSACTION TYPE
+  // 12. DETECT TYPE & DETAILS
   const isGrandfather = /grandfather|grandpa|dada|dadi|nana|nani|ajja|thatha/i.test(cleanInput);
   const isCropIncome = /sold cotton|cotton sale|paddy sale|crop sale|harvest income|dairy|milk bill|pm kisan/i.test(cleanInput);
   const isBankDeposit = /deposit|deposited|bank deposit|canara|gramin|manipur|manappuram|sbi/i.test(cleanInput) && !/fee|exam|from bank/i.test(cleanInput);
-  const isFatherIncome = /father|dad|papa|appaji|daddy/i.test(cleanInput) && !/gave to|spent|paid/i.test(cleanInput);
+  const isFatherIncome = /father|dad|papa|appaji|uncle|chacha/i.test(cleanInput) && !/gave to|spent|paid/i.test(cleanInput);
   const isTradingGain = /trading\s+profit|trading\s+gain|stock\s+profit|\+.*trading/i.test(cleanInput);
 
   const isIncome = forceType === 'INCOME' || (
@@ -796,26 +705,24 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
 
   const { amount, matchedStr } = extracted;
 
-  // Extract remarks / raw description
   let remarks = cleanInput
     .replace(matchedStr, '')
     .replace(/^[+-/#]/, '')
     .replace(/\b(spent|paid|received|got|for|on|rs|inr|deposited|deposit|sold)\b/gi, '')
     .trim();
 
-  // Detect category and subcategory
   const { category, subCategory } = detectCategoryAndSub(cleanInput, type, memberRole);
   if (!remarks) {
     remarks = subCategory || category;
   }
 
-  // Attribution: who spent/received
+  // Attribution
   const activeMemberName = memberName || 'Shiva';
   const givenBy = isFatherIncome ? 'Father' : (isGrandfather ? 'Grandfather' : '');
   const givenTo = isFatherIncome ? activeMemberName : '';
 
-  // Save to database
-  const created = await db.addTransaction({
+  // Save transaction to DB
+  await db.addTransaction({
     type,
     amount,
     category,
@@ -834,13 +741,14 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
 
   const stats = await db.getStats();
   const fam = stats.familySummary;
+  const studentData = fam.studentsSummary?.find(s => s.name.toLowerCase().includes(activeMemberName.toLowerCase())) || {};
 
-  // 15. CONFIRMATION RESPONSES WITH LIVE RECORDS SNAPSHOT
+  // Confirmation response
   if (type === 'INCOME') {
     let incomeHeader = '🎉 *Income / Receipt Recorded!*';
     if (category.includes('Agriculture')) incomeHeader = '🌾 *Crop Sale / Farm Income Recorded!*';
     if (category.includes('Bank Deposit')) incomeHeader = '🏦 *Bank Deposit Recorded!*';
-    if (category.includes('Father')) incomeHeader = '👨‍👦 *Father Support Recorded!*';
+    if (category.includes('Allocation')) incomeHeader = '👨‍👦 *Family Allocation Received!*';
 
     return `${incomeHeader}
 💵 *Amount:* +${formatCurrency(amount)}
@@ -850,11 +758,11 @@ Reverted: ${undone.type === 'INCOME' ? '+' : '-'}${formatCurrency(undone.amount)
 👤 *Member:* ${activeMemberName}
 
 📊 *YOUR UPDATED RECORDS:*
-${fam.agriIncomeTotal > 0 ? `🌾 *Total Farm Income:* ${formatCurrency(fam.agriIncomeTotal)}\n` : ''}${fam.bankDepositTotal > 0 ? `🏦 *Total Bank Deposits:* ${formatCurrency(fam.bankDepositTotal)}\n` : ''}👨‍👦 *Total Father Support:* ${formatCurrency(stats.totalFatherSupport)}
-💳 *New Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
+${isStudent ? `💵 *Cash in Hand:* ${formatCurrency(studentData.cashInHand || 0)}\n` : ''}${fam.agriIncomeTotal > 0 ? `🌾 *Total Farm Income:* ${formatCurrency(fam.agriIncomeTotal)}\n` : ''}💳 *Joint Family Balance:* ${formatCurrency(stats.currentBalance)}`;
   } else {
     let expenseHeader = '✅ *Expense Recorded!*';
-    if (category.includes('Agriculture')) expenseHeader = '🌾 *Agriculture / Farm Expense Recorded!*';
+    if (category.includes('Student Education') || category.includes('Books')) expenseHeader = '📚 *Student Education Expense Recorded!*';
+    if (category.includes('Agriculture')) expenseHeader = '🌾 *Farm Expense Recorded!*';
     if (category.includes('Health')) expenseHeader = '🏥 *Health & Medical Expense Recorded!*';
     if (isFamilyWorkSpend === 1) expenseHeader = '🚜 *Farm / Family Work Expense Recorded!*';
 
@@ -864,12 +772,13 @@ ${fam.agriIncomeTotal > 0 ? `🌾 *Total Farm Income:* ${formatCurrency(fam.agri
 🏷️ *Sub-Category:* ${subCategory}
 📝 *Remarks:* ${remarks}
 👤 *Member:* ${activeMemberName}
-${isFamilyWorkSpend === 1 ? '💡 *Deducted from Father\'s Handed-Over Funds*\n' : ''}
-📊 *YOUR UPDATED RECORDS:*
-${category.includes('Agriculture') ? `🌾 *Total Farm Expenses:* ${formatCurrency(fam.agriExpenseTotal)}\n` : ''}${category.includes('Health') ? `🏥 *Total Medical Expenses:* ${formatCurrency(fam.healthExpenseTotal)}\n` : ''}☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
-📉 *Spent This Month:* ${formatCurrency(stats.spentThisMonth)}
-💡 *Safe Daily Spend Left:* ${formatCurrency(stats.safeDailySpend)}/day
-💳 *Remaining Wallet Balance:* ${formatCurrency(stats.currentBalance)}`;
+${isFamilyWorkSpend === 1 ? '💡 *Deducted from Family Handed-Over Funds*\n' : ''}
+📊 *${activeMemberName.toUpperCase()}'S UPDATED RECORDS:*
+${isStudent ? `📚 *Education Spent:* ${formatCurrency(studentData.educationSpent || 0)}
+💵 *Cash in Hand Left:* ${formatCurrency(studentData.cashInHand || 0)}
+📉 *Total Spent:* ${formatCurrency(studentData.totalSpent || 0)}` : `☕ *Spent Today:* ${formatCurrency(stats.spentToday)}
+🌾 *Total Farm Expenses:* ${formatCurrency(fam.agriExpenseTotal)}
+💳 *Joint Family Balance:* ${formatCurrency(stats.currentBalance)}`}`;
   }
 }
 

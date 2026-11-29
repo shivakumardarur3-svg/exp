@@ -1,21 +1,23 @@
-// app.js - Client-Side Controller for Family Agriculture, Student Expense & Multi-Session WhatsApp Manager
+// app.js - Controller for Joint Family Agriculture & Multi-Student Accounts
+// Manages Dad, Uncle, Shiva, Brother, Sister, Mother concurrent WhatsApp connections
 
 let categoriesData = { INCOME: [], EXPENSE: [] };
 let subCategoriesData = {};
 let activeTab = 'familyhub';
-let activeSessionId = 'shiva';
 let categoryChartInstance = null;
 let trendChartInstance = null;
 let monthlyChartInstance = null;
 let searchTimeout = null;
 let currentDadReportText = '';
+let cachedStudentsData = [];
 
-// Initialize application on load
+// Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
   await fetchCategories();
   await loadStats();
   await loadTransactions();
   await loadFamilyHub();
+  await loadStudentsSummary();
   startWhatsAppStatusPolling();
   registerPWA();
 });
@@ -64,6 +66,7 @@ function switchTab(tabId) {
   }
 
   if (tabId === 'familyhub') loadFamilyHub();
+  if (tabId === 'students') loadStudentsSummary();
   if (tabId === 'transactions') loadTransactions();
   if (tabId === 'dadreport') loadDadReport();
   if (tabId === 'friends') loadFriendDues();
@@ -71,7 +74,6 @@ function switchTab(tabId) {
   if (tabId === 'whatsapp') pollWhatsAppSessions();
 }
 
-// Modal Handlers
 function openModal(id) {
   const el = document.getElementById(id);
   if (el) el.classList.remove('hidden');
@@ -82,7 +84,7 @@ function closeModal(id) {
   if (el) el.classList.add('hidden');
 }
 
-// Fetch Categories & Sub-Categories
+// Fetch Categories & Subcategories
 async function fetchCategories() {
   try {
     const res = await fetch('/api/categories');
@@ -151,7 +153,7 @@ function updateModalSubCategories() {
   const cat = document.getElementById('modalCategory')?.value;
   const subSelect = document.getElementById('modalSubCategory');
   if (!subSelect) return;
-  subSelect.innerHTML = '<option value="">(Auto or None)</option>';
+  subSelect.innerHTML = '<option value="">(Auto or General)</option>';
 
   const subs = subCategoriesData[cat] || [];
   for (const s of subs) {
@@ -184,6 +186,7 @@ async function submitQuickAdd(e) {
       await loadStats();
       await loadTransactions();
       await loadFamilyHub();
+      await loadStudentsSummary();
     } else {
       alert(json.error || 'Failed to save');
     }
@@ -192,7 +195,7 @@ async function submitQuickAdd(e) {
   }
 }
 
-// Submit Full Modal Transaction
+// Modal Add Entry
 async function submitTransaction(e) {
   e.preventDefault();
   const member_name = document.getElementById('modalMember').value;
@@ -216,6 +219,7 @@ async function submitTransaction(e) {
       await loadStats();
       await loadTransactions();
       await loadFamilyHub();
+      await loadStudentsSummary();
     } else {
       alert(json.error || 'Failed to add');
     }
@@ -224,7 +228,7 @@ async function submitTransaction(e) {
   }
 }
 
-// Submit Handover Funds (Father giving money to member)
+// Submit Handover Funds (Dad or Uncle giving money to Children)
 async function submitHandover(e) {
   e.preventDefault();
   const from_member = document.getElementById('handoverFrom').value;
@@ -244,43 +248,17 @@ async function submitHandover(e) {
       document.getElementById('handoverForm').reset();
       await loadStats();
       await loadFamilyHub();
+      await loadStudentsSummary();
       await loadTransactions();
     } else {
-      alert(json.error || 'Failed to record handover');
+      alert(json.error || 'Failed to record allocation');
     }
   } catch (err) {
     console.error('Handover error:', err);
   }
 }
 
-// Submit Family Member
-async function submitMember(e) {
-  e.preventDefault();
-  const name = document.getElementById('memName').value;
-  const phone = document.getElementById('memPhone').value;
-  const role = document.getElementById('memRole').value;
-  const notes = document.getElementById('memNotes').value;
-
-  try {
-    const res = await fetch('/api/family/members', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, phone, role, notes })
-    });
-    const json = await res.json();
-    if (json.success) {
-      closeModal('memberModal');
-      document.getElementById('memberForm').reset();
-      await loadFamilyHub();
-    } else {
-      alert(json.error || 'Failed to save member');
-    }
-  } catch (err) {
-    console.error('Member error:', err);
-  }
-}
-
-// Load KPIs & Charts
+// Load Top KPIs & Stats
 async function loadStats() {
   try {
     const res = await fetch('/api/stats');
@@ -290,7 +268,6 @@ async function loadStats() {
     const stats = json.data;
     const fam = stats.familySummary || {};
 
-    // DB Engine Badge
     const dbBadge = document.getElementById('dbBadge');
     if (dbBadge) {
       if (stats.databaseEngine === 'mysql') {
@@ -302,17 +279,20 @@ async function loadStats() {
       }
     }
 
-    // Top KPIs
     document.getElementById('statBalance').textContent = formatCurrency(stats.currentBalance);
     document.getElementById('statAgriExpense').textContent = formatCurrency(fam.agriExpenseTotal || 0);
     document.getElementById('statAgriIncome').textContent = formatCurrency(fam.agriIncomeTotal || 0);
-    document.getElementById('statHealthExpense').textContent = formatCurrency(fam.healthExpenseTotal || 0);
     document.getElementById('statBankDeposits').textContent = formatCurrency(fam.bankDepositTotal || 0);
     
+    // Students Total Spent
+    let totalStudentsSpent = 0;
+    (fam.studentsSummary || []).forEach(s => totalStudentsSpent += Number(s.totalSpent || 0));
+    const statStudentsTotal = document.getElementById('statStudentsTotalSpent');
+    if (statStudentsTotal) statStudentsTotal.textContent = formatCurrency(totalStudentsSpent);
+
     const cashInHand = fam.transfersSummary ? fam.transfersSummary.totalHandoverRemaining : 0;
     document.getElementById('statCashInHand').textContent = formatCurrency(cashInHand);
 
-    // Render Charts
     renderCategoryChart(stats.categoryExpensesMonth || []);
     renderTrendChart(stats.dailyTrend || []);
     renderMonthlyChart(stats.monthlyComparison || []);
@@ -322,7 +302,7 @@ async function loadStats() {
   }
 }
 
-// Load Family & Agriculture Hub Data
+// Load Joint Family & Farm Hub
 async function loadFamilyHub() {
   try {
     const res = await fetch('/api/family/summary');
@@ -331,7 +311,7 @@ async function loadFamilyHub() {
 
     const fam = json.data;
 
-    // 1. Agriculture Net
+    // Agriculture Net
     const netAgri = (fam.agriIncomeTotal || 0) - (fam.agriExpenseTotal || 0);
     const hubAgriNet = document.getElementById('hubAgriNet');
     if (hubAgriNet) {
@@ -341,7 +321,7 @@ async function loadFamilyHub() {
         : 'text-xs px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold';
     }
 
-    // Farm Expenses Subcategory list
+    // Farm Expenses
     const expenseContainer = document.getElementById('hubAgriExpenseList');
     if (expenseContainer) {
       expenseContainer.innerHTML = '';
@@ -362,7 +342,7 @@ async function loadFamilyHub() {
       }
     }
 
-    // Crop Sales Subcategory list
+    // Crop Sales
     const incomeContainer = document.getElementById('hubAgriIncomeList');
     if (incomeContainer) {
       incomeContainer.innerHTML = '';
@@ -383,7 +363,7 @@ async function loadFamilyHub() {
       }
     }
 
-    // Health list
+    // Health
     const healthContainer = document.getElementById('hubHealthList');
     if (healthContainer) {
       healthContainer.innerHTML = '';
@@ -401,7 +381,6 @@ async function loadFamilyHub() {
       }
     }
 
-    // Bank Deposits Total
     const hubBankTotal = document.getElementById('hubBankTotal');
     if (hubBankTotal) hubBankTotal.textContent = formatCurrency(fam.bankDepositTotal || 0);
 
@@ -410,7 +389,7 @@ async function loadFamilyHub() {
     if (transfersTable) {
       transfersTable.innerHTML = '';
       if (!fam.activeTransfers || fam.activeTransfers.length === 0) {
-        transfersTable.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-slate-500">No fund handovers logged yet. Click "+ Hand Over Funds" to record.</td></tr>`;
+        transfersTable.innerHTML = `<tr><td colspan="9" class="text-center py-6 text-slate-500">No fund handovers logged yet. Click "+ Allocate Funds" to record.</td></tr>`;
       } else {
         fam.activeTransfers.forEach(t => {
           const statusBadge = t.status === 'ACTIVE'
@@ -434,48 +413,131 @@ async function loadFamilyHub() {
       }
     }
 
-    // Family Members Grid
-    await loadFamilyMembersRoster();
-
   } catch (err) {
     console.error('Failed to load family hub:', err);
   }
 }
 
-// Load Family Members Roster
-async function loadFamilyMembersRoster() {
-  const container = document.getElementById('familyMembersGrid');
+// Load Separate Student Accounts (Shiva, Brother, Sister)
+async function loadStudentsSummary() {
+  const container = document.getElementById('studentsCardsGrid');
   if (!container) return;
 
   try {
-    const res = await fetch('/api/family/members');
+    const res = await fetch('/api/family/summary');
     const json = await res.json();
     if (!json.success) return;
 
+    cachedStudentsData = json.data.studentsSummary || [];
     container.innerHTML = '';
-    json.data.forEach(m => {
-      let roleIcon = '👤';
-      if (m.role.includes('Father')) roleIcon = '👨';
-      if (m.role.includes('Student')) roleIcon = '🎓';
-      if (m.role.includes('Grandfather')) roleIcon = '👴';
-      if (m.role.includes('Mother')) roleIcon = '👩';
+
+    cachedStudentsData.forEach(s => {
+      let icon = '🎓';
+      let title = 'Student';
+      if (s.name.toLowerCase().includes('shiva')) {
+        icon = '👨‍💻';
+        title = 'Engineering Student';
+      } else if (s.name.toLowerCase().includes('brother')) {
+        icon = '👦';
+        title = 'Brother (College / School)';
+      } else if (s.name.toLowerCase().includes('sister')) {
+        icon = '👧';
+        title = 'Sister (College / School)';
+      }
 
       container.innerHTML += `
-        <div class="bg-slate-900/70 border border-slate-700/70 rounded-xl p-3.5 space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="text-xl">${roleIcon}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">${m.role}</span>
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-2xl p-5 shadow-lg space-y-4 hover:border-slate-600 transition">
+          <div class="flex items-center justify-between border-b border-slate-700/70 pb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">${icon}</span>
+              <div>
+                <h3 class="text-sm font-bold text-white">${s.name}</h3>
+                <span class="text-[10px] text-slate-400">${title}</span>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-[10px] font-bold">Separate Account</span>
           </div>
-          <div>
-            <div class="font-bold text-white text-sm">${m.name}</div>
-            <div class="text-[11px] text-slate-400">${m.phone ? `+${m.phone}` : 'No phone linked yet'}</div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+              <span class="text-slate-400 text-[10px]">Cash in Hand Left:</span>
+              <div class="text-lg font-extrabold text-emerald-400 mt-0.5">${formatCurrency(s.cashInHand)}</div>
+            </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-2.5">
+              <span class="text-slate-400 text-[10px]">Total Received:</span>
+              <div class="text-lg font-bold text-blue-400 mt-0.5">${formatCurrency(s.totalReceived)}</div>
+            </div>
           </div>
-          <div class="text-[10px] text-slate-500 border-t border-slate-800 pt-1.5">${m.notes || 'Family member'}</div>
+
+          <div class="space-y-1.5 text-xs pt-1 border-t border-slate-800">
+            <div class="flex justify-between text-slate-300">
+              <span>📚 Education & Fees:</span>
+              <span class="font-bold text-indigo-400">${formatCurrency(s.educationSpent)}</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>☕ Mess & Food:</span>
+              <span class="font-bold text-amber-400">${formatCurrency(s.livingSpent)}</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>🚜 Farm/Family Work:</span>
+              <span class="font-bold text-teal-400">${formatCurrency(s.familyWorkSpent)}</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>🛍️ Personal Spend:</span>
+              <span class="font-bold text-slate-300">${formatCurrency(s.personalSpent)}</span>
+            </div>
+            <div class="flex justify-between font-extrabold text-white pt-2 border-t border-slate-700/60">
+              <span>Total Spent:</span>
+              <span class="text-rose-400">${formatCurrency(s.totalSpent)}</span>
+            </div>
+          </div>
         </div>
       `;
     });
+
+    renderSelectedStudentRecords();
+
   } catch (err) {
-    console.error('Failed to load members roster:', err);
+    console.error('Failed to load student summary:', err);
+  }
+}
+
+// Render Selected Student Transactions
+async function renderSelectedStudentRecords() {
+  const select = document.getElementById('studentSelectFilter');
+  const tbody = document.getElementById('studentRecordsTableBody');
+  if (!select || !tbody) return;
+
+  const studentName = select.value;
+  try {
+    const res = await fetch(`/api/transactions?member_name=${encodeURIComponent(studentName)}&limit=25`);
+    const json = await res.json();
+    if (!json.success) return;
+
+    tbody.innerHTML = '';
+    if (json.data.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500">No records found for ${studentName} yet.</td></tr>`;
+      return;
+    }
+
+    json.data.forEach(t => {
+      const isIncome = t.type === 'INCOME';
+      const amountClass = isIncome ? 'text-emerald-400 font-bold' : 'text-slate-100 font-bold';
+      const amountPrefix = isIncome ? '+' : '-';
+
+      tbody.innerHTML += `
+        <tr class="hover:bg-slate-700/30 transition">
+          <td class="py-2.5 px-3 text-slate-400">${formatDate(t.created_at)}</td>
+          <td class="py-2.5 px-3 font-semibold text-white">${t.member_name}</td>
+          <td class="py-2.5 px-3 ${amountClass}">${amountPrefix}${formatCurrency(t.amount)}</td>
+          <td class="py-2.5 px-3 text-slate-200">${t.category}</td>
+          <td class="py-2.5 px-3 text-indigo-300 font-medium">${t.sub_category || '-'}</td>
+          <td class="py-2.5 px-3 text-slate-300">${t.remarks || t.description || '-'}</td>
+        </tr>
+      `;
+    });
+  } catch (err) {
+    console.error('Student records error:', err);
   }
 }
 
@@ -517,9 +579,16 @@ async function loadTransactions() {
         : `<span class="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 font-semibold text-[10px]">Expense</span>`;
 
       let memberBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 font-semibold text-[10px]">${t.member_name || 'Shiva'}</span>`;
-      if ((t.member_name || '').toLowerCase().includes('father')) {
+      const mLower = (t.member_name || '').toLowerCase();
+      if (mLower.includes('father') || mLower.includes('dad')) {
         memberBadge = `<span class="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30 font-semibold text-[10px]">👨 Father</span>`;
-      } else if ((t.member_name || '').toLowerCase().includes('shiva')) {
+      } else if (mLower.includes('uncle')) {
+        memberBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold text-[10px]">👨‍🌾 Uncle</span>`;
+      } else if (mLower.includes('brother')) {
+        memberBadge = `<span class="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold text-[10px]">👦 Brother</span>`;
+      } else if (mLower.includes('sister')) {
+        memberBadge = `<span class="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-500/30 font-semibold text-[10px]">👧 Sister</span>`;
+      } else if (mLower.includes('shiva')) {
         memberBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold text-[10px]">👤 Shiva</span>`;
       }
 
@@ -558,6 +627,7 @@ async function deleteTransaction(id) {
       await loadStats();
       await loadTransactions();
       await loadFamilyHub();
+      await loadStudentsSummary();
     }
   } catch (err) {
     console.error('Delete error:', err);
@@ -573,6 +643,7 @@ async function clearAllTransactions() {
       await loadStats();
       await loadTransactions();
       await loadFamilyHub();
+      await loadStudentsSummary();
       alert('All transactions cleared successfully.');
     }
   } catch (err) {
@@ -580,71 +651,110 @@ async function clearAllTransactions() {
   }
 }
 
-// Multi-Session WhatsApp Manager
-function selectSession(sessionId) {
-  activeSessionId = sessionId;
-  document.getElementById('sessBtn-shiva')?.classList.remove('bg-emerald-600', 'text-white');
-  document.getElementById('sessBtn-shiva')?.classList.add('bg-slate-700', 'text-slate-300');
-  document.getElementById('sessBtn-father')?.classList.remove('bg-emerald-600', 'text-white');
-  document.getElementById('sessBtn-father')?.classList.add('bg-slate-700', 'text-slate-300');
-
-  const btn = document.getElementById(`sessBtn-${sessionId}`);
-  if (btn) {
-    btn.classList.remove('bg-slate-700', 'text-slate-300');
-    btn.classList.add('bg-emerald-600', 'text-white');
-  }
-
-  const label = document.getElementById('currentSessionLabel');
-  if (label) {
-    label.textContent = sessionId === 'father' ? 'Father / Daddy (Agriculture & Family)' : 'Shiva (Student Bot)';
-  }
-
-  pollWhatsAppSessions();
-}
-
+// Concurrent Multi-Session WhatsApp Manager (All 6 Sessions at Same Time)
 async function pollWhatsAppSessions() {
+  const container = document.getElementById('allSessionsGrid');
+  if (!container) return;
+
   try {
     const res = await fetch('/api/whatsapp/sessions');
     const json = await res.json();
     if (!json.success) return;
 
-    const sessions = json.data;
-    const current = sessions.find(s => s.id === activeSessionId) || sessions[0];
-    if (!current) return;
+    const sessions = json.data || [];
+    container.innerHTML = '';
 
-    const qrLoading = document.getElementById('qrLoading');
-    const qrCard = document.getElementById('qrCard');
-    const qrConnected = document.getElementById('qrConnected');
-    const qrImage = document.getElementById('qrImage');
-    const waConnectedUser = document.getElementById('waConnectedUser');
+    let connectedCount = 0;
+
+    sessions.forEach(sess => {
+      const isConn = sess.status === 'connected';
+      if (isConn) connectedCount++;
+
+      let icon = '👤';
+      if (sess.id === 'father') icon = '👨';
+      if (sess.id === 'uncle') icon = '👨‍🌾';
+      if (sess.id === 'brother') icon = '👦';
+      if (sess.id === 'sister') icon = '👧';
+      if (sess.id === 'mother') icon = '👩';
+
+      const statusBadge = isConn
+        ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">🟢 Connected</span>`
+        : (sess.hasQR
+          ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-bold animate-pulse">🟡 Scan QR</span>`
+          : `<span class="px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px]">Connecting...</span>`);
+
+      let bodyContent = '';
+      if (isConn) {
+        bodyContent = `
+          <div class="text-center py-6 space-y-2">
+            <div class="w-14 h-14 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-3xl mx-auto">
+              ✓
+            </div>
+            <h4 class="text-sm font-bold text-white">Live & Connected!</h4>
+            <p class="text-xs text-slate-400">${sess.user?.id ? `+${sess.user.id.split(':')[0]}` : 'Listening 24/7'}</p>
+          </div>
+        `;
+      } else if (sess.hasQR && sess.qrDataURL) {
+        bodyContent = `
+          <div class="text-center py-3 space-y-2.5">
+            <div class="bg-white p-2.5 rounded-xl inline-block shadow-md">
+              <img src="${sess.qrDataURL}" alt="QR Code for ${sess.name}" class="w-44 h-44 mx-auto">
+            </div>
+            <p class="text-[11px] text-amber-400 font-semibold">Scan with ${sess.name}'s WhatsApp</p>
+          </div>
+        `;
+      } else {
+        bodyContent = `
+          <div class="text-center py-12 space-y-2">
+            <div class="w-7 h-7 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p class="text-xs text-slate-400">Generating QR code...</p>
+          </div>
+        `;
+      }
+
+      container.innerHTML += `
+        <div class="bg-slate-800/90 border border-slate-700/70 rounded-2xl p-4 shadow-md space-y-3 flex flex-col justify-between hover:border-slate-600 transition">
+          <div>
+            <div class="flex items-center justify-between border-b border-slate-700/70 pb-2.5">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">${icon}</span>
+                <div>
+                  <h4 class="text-xs font-bold text-white">${sess.name}</h4>
+                  <span class="text-[10px] text-slate-400">${sess.role}</span>
+                </div>
+              </div>
+              ${statusBadge}
+            </div>
+
+            <div class="pt-2">
+              ${bodyContent}
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800 flex justify-between items-center text-[11px]">
+            <span class="text-slate-500">Session: ${sess.id}</span>
+            <button onclick="resetSpecificSession('${sess.id}')" class="px-2.5 py-1 bg-slate-900 hover:bg-slate-700 border border-slate-700 rounded text-slate-300 hover:text-white transition cursor-pointer">
+              🔄 Reset QR
+            </button>
+          </div>
+        </div>
+      `;
+    });
+
+    // Update Header Pill
     const waStatusDot = document.getElementById('waStatusDot');
     const waStatusText = document.getElementById('waStatusText');
-
-    if (current.status === 'connected') {
-      qrLoading.classList.add('hidden');
-      qrCard.classList.add('hidden');
-      qrConnected.classList.remove('hidden');
-      if (waConnectedUser) {
-        waConnectedUser.textContent = current.user?.id ? `Paired: ${current.user.id}` : 'Paired & Listening 24/7';
-      }
-      if (waStatusDot) waStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-      if (waStatusText) waStatusText.textContent = `${current.name}: Connected`;
-    } else if (current.hasQR && current.qrDataURL) {
-      qrLoading.classList.add('hidden');
-      qrConnected.classList.add('hidden');
-      qrCard.classList.remove('hidden');
-      qrImage.src = current.qrDataURL;
-      if (waStatusDot) waStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
-      if (waStatusText) waStatusText.textContent = `${current.name}: Scan QR`;
-    } else {
-      qrCard.classList.add('hidden');
-      qrConnected.classList.add('hidden');
-      qrLoading.classList.remove('hidden');
-      if (waStatusDot) waStatusDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
-      if (waStatusText) waStatusText.textContent = 'Connecting...';
+    if (waStatusText) {
+      waStatusText.textContent = `${connectedCount} / 6 WhatsApp Live`;
     }
+    if (waStatusDot) {
+      waStatusDot.className = connectedCount > 0 
+        ? 'w-2.5 h-2.5 rounded-full bg-emerald-400' 
+        : 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+    }
+
   } catch (err) {
-    console.error('Session poll error:', err);
+    console.error('Multi-session poll error:', err);
   }
 }
 
@@ -653,11 +763,11 @@ function startWhatsAppStatusPolling() {
   setInterval(pollWhatsAppSessions, 4000);
 }
 
-async function resetCurrentSession() {
+async function resetSpecificSession(sessionId) {
   try {
-    const res = await fetch(`/api/whatsapp/sessions/${activeSessionId}/reset`, { method: 'POST' });
+    const res = await fetch(`/api/whatsapp/sessions/${sessionId}/reset`, { method: 'POST' });
     const json = await res.json();
-    alert(json.message || 'Session reset requested. Fresh QR generating...');
+    alert(json.message || `Session ${sessionId} reset. Fresh QR generating...`);
     pollWhatsAppSessions();
   } catch (err) {
     console.error('Reset error:', err);
@@ -774,20 +884,16 @@ async function loadDadReport() {
     if (!json.success) return;
 
     const r = json.data;
-    let text = `📋 FAMILY ACCOUNTABILITY REPORT (${r.monthName})\n\n`;
-    text += `👨‍👦 Received from Father: ${formatCurrency(r.fatherThisMonth)}\n`;
-    text += `👴 Received from Grandfather: ${formatCurrency(r.grandFatherThisMonth)}\n`;
-    text += `💸 Total Spent This Month: ${formatCurrency(r.spentThisMonth)}\n`;
-    text += `💳 Current Balance Remaining: ${formatCurrency(r.currentBalance)}\n\n`;
-    text += `📂 Spending Breakdown:\n`;
+    let text = `📋 JOINT FAMILY ACCOUNTABILITY REPORT (${r.monthName})\n\n`;
+    text += `🌾 Agriculture Farm Outflow: ${formatCurrency(r.familySummary?.agriExpenseTotal || 0)}\n`;
+    text += `💰 Crop & Mandi Inflow: ${formatCurrency(r.familySummary?.agriIncomeTotal || 0)}\n`;
+    text += `🏦 Total Bank Deposits: ${formatCurrency(r.familySummary?.bankDepositTotal || 0)}\n`;
+    text += `💳 Joint Family Balance: ${formatCurrency(r.currentBalance)}\n\n`;
+    text += `🎓 Student Expansions Summary:\n`;
 
-    if (r.categories && r.categories.length > 0) {
-      r.categories.forEach(c => {
-        text += `• ${c.category}: ${formatCurrency(c.total)} (${c.count} items)\n`;
-      });
-    } else {
-      text += `• No expenses logged this month yet.\n`;
-    }
+    (r.familySummary?.studentsSummary || []).forEach(s => {
+      text += `• ${s.name}: Spent ${formatCurrency(s.totalSpent)} (Cash in Hand: ${formatCurrency(s.cashInHand)})\n`;
+    });
 
     currentDadReportText = text;
     document.getElementById('dadReportContent').textContent = text;
@@ -799,7 +905,7 @@ async function loadDadReport() {
 function copyDadReport() {
   if (navigator.clipboard) {
     navigator.clipboard.writeText(currentDadReportText).then(() => {
-      alert('Dad Report copied to clipboard! You can paste it directly in WhatsApp.');
+      alert('Report copied to clipboard! You can paste it into your Family WhatsApp group.');
     });
   }
 }
@@ -811,12 +917,15 @@ async function sendSimulatedMessage(e) {
   const message = input.value.trim();
   if (!message) return;
 
+  const senderSelect = document.getElementById('simSender');
+  const memberName = senderSelect ? senderSelect.value : 'Shiva';
+
   const chatMessages = document.getElementById('chatMessages');
 
-  // Add User Message Bubble
   chatMessages.innerHTML += `
     <div class="flex justify-end">
-      <div class="bg-emerald-600 text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] whitespace-pre-line">
+      <div class="bg-emerald-600 text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] whitespace-pre-line text-xs">
+        <span class="text-[10px] opacity-75 block font-bold">${memberName}:</span>
         ${message}
       </div>
     </div>
@@ -828,13 +937,13 @@ async function sendSimulatedMessage(e) {
     const res = await fetch('/api/simulate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, memberName: 'Shiva' })
+      body: JSON.stringify({ message, memberName })
     });
     const json = await res.json();
 
     chatMessages.innerHTML += `
       <div class="flex items-start gap-2">
-        <div class="bg-slate-800 border border-slate-700 text-slate-200 p-3 rounded-2xl rounded-tl-none max-w-[85%] whitespace-pre-line">
+        <div class="bg-slate-800 border border-slate-700 text-slate-200 p-3 rounded-2xl rounded-tl-none max-w-[85%] whitespace-pre-line text-xs">
           ${json.reply}
         </div>
       </div>
@@ -843,6 +952,7 @@ async function sendSimulatedMessage(e) {
     await loadStats();
     await loadTransactions();
     await loadFamilyHub();
+    await loadStudentsSummary();
   } catch (err) {
     console.error('Simulate error:', err);
   }

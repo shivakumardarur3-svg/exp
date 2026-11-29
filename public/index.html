@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Family Agriculture & Student Expense Tracker</title>
+  <title>Joint Family Agriculture & Multi-Student Expense Tracker</title>
   
   <!-- PWA & Mobile Web App Meta -->
   <link rel="manifest" href="manifest.json">
@@ -28,24 +28,23 @@
         </div>
         <div>
           <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
-            Family & Farm Expense Tracker
-            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Multi-User</span>
+            Joint Family & Student Tracker
+            <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">6 Accounts Live</span>
             <span id="dbBadge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">🐬 DB Engine</span>
           </h1>
-          <p class="text-xs text-slate-400">Father Agriculture & Health • Student Life • Bank Deposits • Member Handovers</p>
+          <p class="text-xs text-slate-400">Dad & Uncle Agriculture • Separate Student Expansions (Shiva, Brother, Sister) • One Server</p>
         </div>
       </div>
 
       <!-- Header Actions & WhatsApp Status -->
       <div class="flex items-center flex-wrap gap-2 sm:gap-3">
-        <!-- WhatsApp Status Pill -->
         <button id="waStatusBtn" onclick="switchTab('whatsapp')" class="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-700/60 hover:bg-slate-700 border border-slate-600/50 text-xs font-medium transition cursor-pointer">
           <span id="waStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
-          <span id="waStatusText" class="text-slate-300">WhatsApp QR Manager</span>
+          <span id="waStatusText" class="text-slate-300">All 6 WhatsApp QRs</span>
         </button>
 
         <button onclick="openModal('handoverModal')" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md shadow-blue-600/30 transition">
-          <span>👨‍👦</span> Hand Over Funds
+          <span>👨‍👦</span> Allocate / Hand Over Money
         </button>
 
         <button onclick="openModal('addModal')" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-md shadow-emerald-600/30 transition">
@@ -72,20 +71,20 @@
     <!-- KPI Metric Cards Grid (6 Cards) -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
       
-      <!-- 1. Total Wallet Balance -->
+      <!-- 1. Shared Family Balance -->
       <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
-          <span>Wallet Balance</span>
+          <span>Family Balance</span>
           <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">💳</span>
         </div>
         <div class="mt-2 flex items-baseline gap-2">
           <div id="statBalance" class="text-2xl font-extrabold text-white">₹0</div>
         </div>
-        <p class="mt-1 text-[11px] text-slate-400">Total family & personal funds</p>
+        <p class="mt-1 text-[11px] text-slate-400">Joint family shared fund</p>
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-400"></div>
       </div>
 
-      <!-- 2. Agriculture Expenses -->
+      <!-- 2. Shared Agriculture Expenses -->
       <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
           <span>Farm Expenses</span>
@@ -94,14 +93,14 @@
         <div class="mt-2 flex items-baseline gap-2">
           <div id="statAgriExpense" class="text-2xl font-extrabold text-amber-400">₹0</div>
         </div>
-        <p class="mt-1 text-[11px] text-slate-400">Seeds, Urea, Tractor, Coolie</p>
+        <p class="mt-1 text-[11px] text-slate-400">Urea, Seeds, Tractor, Coolie</p>
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-amber-500"></div>
       </div>
 
-      <!-- 3. Agriculture Crop Sales & Income -->
+      <!-- 3. Shared Crop & Mandi Income -->
       <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
-          <span>Crop & Mandi Income</span>
+          <span>Crop Income</span>
           <span class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">💰</span>
         </div>
         <div class="mt-2 flex items-baseline gap-2">
@@ -111,20 +110,20 @@
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-emerald-500"></div>
       </div>
 
-      <!-- 4. Health & Medical -->
-      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
+      <!-- 4. Separate Student Expansions -->
+      <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden cursor-pointer" onclick="switchTab('students')">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
-          <span>Health & Medical</span>
-          <span class="p-1.5 rounded-lg bg-rose-500/10 text-rose-400">🏥</span>
+          <span>Students' Total</span>
+          <span class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">🎓</span>
         </div>
         <div class="mt-2 flex items-baseline gap-2">
-          <div id="statHealthExpense" class="text-2xl font-extrabold text-rose-400">₹0</div>
+          <div id="statStudentsTotalSpent" class="text-2xl font-extrabold text-indigo-400">₹0</div>
         </div>
-        <p class="mt-1 text-[11px] text-slate-400">Doctors, Medicines, Hospital</p>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-rose-500"></div>
+        <p class="mt-1 text-[11px] text-slate-400">Shiva, Brother & Sister</p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-indigo-500"></div>
       </div>
 
-      <!-- 5. Bank Deposits -->
+      <!-- 5. Bank Deposits & Accounts -->
       <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
           <span>Bank Deposits</span>
@@ -133,21 +132,21 @@
         <div class="mt-2 flex items-baseline gap-2">
           <div id="statBankDeposits" class="text-2xl font-extrabold text-blue-400">₹0</div>
         </div>
-        <p class="mt-1 text-[11px] text-slate-400">Deposit Accounts & Transfers</p>
+        <p class="mt-1 text-[11px] text-slate-400">Canara / Gramin / Manappuram</p>
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-blue-500"></div>
       </div>
 
-      <!-- 6. Cash Handed Over to Members -->
+      <!-- 6. Cash in Hand with Members -->
       <div class="bg-slate-800/90 border border-slate-700/60 rounded-2xl p-4 shadow-sm hover:border-slate-600 transition relative overflow-hidden">
         <div class="flex items-center justify-between text-slate-400 text-xs font-medium uppercase tracking-wider">
-          <span>Cash in Hand (Members)</span>
-          <span class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">🤝</span>
+          <span>Cash with Students</span>
+          <span class="p-1.5 rounded-lg bg-teal-500/10 text-teal-400">💵</span>
         </div>
         <div class="mt-2 flex items-baseline gap-2">
-          <div id="statCashInHand" class="text-2xl font-extrabold text-indigo-400">₹0</div>
+          <div id="statCashInHand" class="text-2xl font-extrabold text-teal-400">₹0</div>
         </div>
-        <p class="mt-1 text-[11px] text-slate-400">With Shiva & family for work</p>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-indigo-500"></div>
+        <p class="mt-1 text-[11px] text-slate-400">Given by Dad/Uncle to spend</p>
+        <div class="absolute bottom-0 left-0 right-0 h-1 bg-teal-500"></div>
       </div>
 
     </div>
@@ -155,19 +154,22 @@
     <!-- Navigation Tabs -->
     <div class="flex overflow-x-auto border-b border-slate-700/80 gap-6 text-sm font-medium no-scrollbar">
       <button onclick="switchTab('familyhub')" id="tabBtn-familyhub" class="tab-btn active text-emerald-400 border-b-2 border-emerald-400 pb-3 flex items-center gap-2 whitespace-nowrap">
-        <span>🌾</span> Family & Farm Hub
+        <span>🌾</span> Joint Family & Farm Hub
+      </button>
+      <button onclick="switchTab('students')" id="tabBtn-students" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
+        <span>🎓</span> Students' Separate Accounts
+      </button>
+      <button onclick="switchTab('whatsapp')" id="tabBtn-whatsapp" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
+        <span>📱</span> All 6 WhatsApp QRs
       </button>
       <button onclick="switchTab('transactions')" id="tabBtn-transactions" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
         <span>📋</span> Transactions
       </button>
       <button onclick="switchTab('guide')" id="tabBtn-guide" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
-        <span>⌨️</span> Typing & Category Guide
-      </button>
-      <button onclick="switchTab('whatsapp')" id="tabBtn-whatsapp" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
-        <span>📱</span> Family WhatsApp QR
+        <span>⌨️</span> Typing Guide
       </button>
       <button onclick="switchTab('analytics')" id="tabBtn-analytics" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
-        <span>📊</span> Charts & Analytics
+        <span>📊</span> Charts & Trends
       </button>
       <button onclick="switchTab('friends')" id="tabBtn-friends" class="tab-btn text-slate-400 hover:text-slate-200 pb-3 flex items-center gap-2 whitespace-nowrap">
         <span>🤝</span> Friends & Udhar
@@ -183,7 +185,7 @@
       </button>
     </div>
 
-    <!-- TAB 1: Family & Farm Hub -->
+    <!-- TAB 1: Joint Family & Farm Hub -->
     <div id="tab-familyhub" class="tab-pane space-y-6">
       
       <!-- Top Grid: Agriculture vs Health & Bank -->
@@ -192,47 +194,42 @@
         <!-- Agriculture Breakdown -->
         <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
           <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span>🌾</span> Agriculture & Farm Breakdown
-            </h3>
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <span>🌾</span> Agriculture & Farm Finances (Dad & Uncle)
+              </h3>
+              <p class="text-[11px] text-slate-400">Single shared source of family income & farm spending</p>
+            </div>
             <span id="hubAgriNet" class="text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold">Net: ₹0</span>
           </div>
 
           <!-- Expenses Breakdown -->
           <div class="space-y-2">
             <div class="text-xs font-semibold text-slate-300">💸 Farm Expenses by Item:</div>
-            <div id="hubAgriExpenseList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <!-- Populated dynamically -->
-            </div>
+            <div id="hubAgriExpenseList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
           </div>
 
           <!-- Income Breakdown -->
           <div class="space-y-2 pt-2 border-t border-slate-700/60">
             <div class="text-xs font-semibold text-slate-300">💰 Crop Sales & Mandi Receipts:</div>
-            <div id="hubAgriIncomeList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <!-- Populated dynamically -->
-            </div>
+            <div id="hubAgriIncomeList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
           </div>
         </div>
 
-        <!-- Health & Bank Deposits Breakdown -->
+        <!-- Health & Bank Deposits -->
         <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
           <div class="flex items-center justify-between border-b border-slate-700 pb-3">
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span>🏥</span> Health, Medical & Bank Deposits
+              <span>🏥</span> Health & Bank Deposits
             </h3>
             <span class="text-xs px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 font-bold">Family Care</span>
           </div>
 
-          <!-- Health Items -->
           <div class="space-y-2">
             <div class="text-xs font-semibold text-slate-300">🩺 Medical & Hospital Spends:</div>
-            <div id="hubHealthList" class="space-y-1.5 text-xs">
-              <!-- Populated dynamically -->
-            </div>
+            <div id="hubHealthList" class="space-y-1.5 text-xs"></div>
           </div>
 
-          <!-- Bank Deposits -->
           <div class="space-y-2 pt-2 border-t border-slate-700/60">
             <div class="text-xs font-semibold text-slate-300">🏦 Bank Deposit Accounts:</div>
             <div class="bg-slate-900/60 border border-slate-700/60 rounded-xl p-3 flex justify-between items-center text-xs">
@@ -247,17 +244,17 @@
 
       </div>
 
-      <!-- Father's Fund Handovers to Members (Internal Transfers) -->
+      <!-- Dad & Uncle Allocations to Students/Members -->
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
           <div>
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span>👨‍👦</span> Father's Money Handovers to Members
+              <span>👨‍👦</span> Money Handed Over by Dad & Uncle to Children / Members
             </h3>
-            <p class="text-xs text-slate-400">Track funds Father gave to family members for farm work, supplies, and personal spends</p>
+            <p class="text-xs text-slate-400">Tracks how much money was given to Shiva, Brother, Sister, Mother and remaining cash in hand</p>
           </div>
           <button onclick="openModal('handoverModal')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1">
-            <span>+ Hand Over Funds</span>
+            <span>+ Allocate Funds</span>
           </button>
         </div>
 
@@ -266,68 +263,127 @@
             <thead class="text-[11px] uppercase bg-slate-900/60 text-slate-400 border-b border-slate-700">
               <tr>
                 <th class="py-2.5 px-3">Date</th>
-                <th class="py-2.5 px-3">From</th>
+                <th class="py-2.5 px-3">Given By</th>
                 <th class="py-2.5 px-3">Handed To</th>
                 <th class="py-2.5 px-3">Purpose / Note</th>
                 <th class="py-2.5 px-3">Amount Given</th>
                 <th class="py-2.5 px-3">Spent on Works</th>
-                <th class="py-2.5 px-3">Spent Personal</th>
-                <th class="py-2.5 px-3">Cash in Hand</th>
+                <th class="py-2.5 px-3">Spent Education/Personal</th>
+                <th class="py-2.5 px-3">Cash in Hand Left</th>
                 <th class="py-2.5 px-3">Status</th>
               </tr>
             </thead>
-            <tbody id="transfersTableBody" class="divide-y divide-slate-700/40">
-              <!-- Populated dynamically -->
-            </tbody>
+            <tbody id="transfersTableBody" class="divide-y divide-slate-700/40"></tbody>
           </table>
-        </div>
-      </div>
-
-      <!-- Family Members Roster -->
-      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between border-b border-slate-700 pb-3">
-          <div>
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              <span>👨‍👩‍👦</span> Family Members & Roles
-            </h3>
-            <p class="text-xs text-slate-400">Each member can have their own WhatsApp number or scan their personal QR code</p>
-          </div>
-          <button onclick="openModal('memberModal')" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition">
-            + Add / Edit Member
-          </button>
-        </div>
-
-        <div id="familyMembersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <!-- Populated dynamically -->
         </div>
       </div>
 
     </div>
 
-    <!-- TAB 2: Transactions -->
+    <!-- TAB 2: Students' Separate Expansions (Shiva, Brother, Sister) -->
+    <div id="tab-students" class="tab-pane hidden space-y-6">
+      
+      <div class="border-b border-slate-700 pb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <span>🎓</span> Students' Separate Accounts & Educational Expansions
+          </h2>
+          <p class="text-xs text-slate-400">Maintained completely separately for each student while funded by central family agriculture income</p>
+        </div>
+      </div>
+
+      <!-- 3 Separate Student Cards Grid -->
+      <div id="studentsCardsGrid" class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Populated dynamically: Shiva, Brother, Sister -->
+      </div>
+
+      <!-- Individual Student Transactions Filter -->
+      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <span>📚</span> Student Educational Records & Receipts
+          </h3>
+          <select id="studentSelectFilter" onchange="renderSelectedStudentRecords()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+            <option value="Shiva">Show Shiva's Records Only</option>
+            <option value="Brother">Show Brother's Records Only</option>
+            <option value="Sister">Show Sister's Records Only</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="text-[11px] uppercase bg-slate-900/60 text-slate-400 border-b border-slate-700">
+              <tr>
+                <th class="py-2.5 px-3">Date</th>
+                <th class="py-2.5 px-3">Student</th>
+                <th class="py-2.5 px-3">Amount</th>
+                <th class="py-2.5 px-3">Category</th>
+                <th class="py-2.5 px-3">Sub-Category</th>
+                <th class="py-2.5 px-3">Remarks / Description</th>
+              </tr>
+            </thead>
+            <tbody id="studentRecordsTableBody" class="divide-y divide-slate-700/40"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TAB 3: All 6 WhatsApp QRs (Every Member Connected at Same Time on One Server) -->
+    <div id="tab-whatsapp" class="tab-pane hidden space-y-6">
+      
+      <div class="border-b border-slate-700 pb-3">
+        <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <span>📱</span> All 6 Joint Family WhatsApp Connections (Connected at the Same Time)
+        </h2>
+        <p class="text-xs text-slate-400 mt-1">
+          Each family member can scan their own personal QR code using their own mobile phone. All 6 run concurrently on your single laptop background server!
+        </p>
+      </div>
+
+      <!-- 6-Member WhatsApp Grid -->
+      <div id="allSessionsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <!-- 6 Cards: Shiva, Father, Uncle, Brother, Sister, Mother -->
+      </div>
+
+      <!-- How It Works Tip -->
+      <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 text-xs text-slate-300 space-y-2">
+        <div class="font-bold text-emerald-400 flex items-center gap-2">
+          <span>💡</span> How Every WhatsApp Stays Connected Together on One Server:
+        </div>
+        <ul class="list-disc list-inside space-y-1 text-slate-400 text-[11px]">
+          <li><strong>Concurrent Multi-Socket:</strong> The server runs individual WhatsApp sessions for Shiva, Dad, Uncle, Brother, Sister, and Mother simultaneously.</li>
+          <li><strong>Independent Linking:</strong> Brother opens this page on his phone and scans his card; Sister scans hers; Dad scans his.</li>
+          <li><strong>Separate Attribution:</strong> When Brother messages e.g. <code class="text-emerald-400">500 college textbooks</code>, it automatically goes into Brother's separate student account.</li>
+          <li><strong>Direct Messaging:</strong> Even without scanning QR, any member can text Shiva's bot number directly; their phone number is recognized instantly.</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- TAB 4: Transactions -->
     <div id="tab-transactions" class="tab-pane hidden space-y-4">
 
-      <!-- Quick Custom Add on Website -->
       <div class="bg-slate-800/90 border border-slate-700/70 rounded-xl p-4 shadow-sm">
         <div class="text-xs font-bold text-white mb-2 flex items-center gap-2">
           <span>⚡</span> Quick Add Entry
         </div>
         <form id="quickAddForm" onsubmit="submitQuickAdd(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
-          <select id="quickMember" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="quickMember" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200">
             <option value="Shiva">👤 Shiva (Student)</option>
-            <option value="Father">👨 Father / Daddy</option>
-            <option value="Grandfather">👴 Grandfather</option>
+            <option value="Brother">👦 Brother (Student)</option>
+            <option value="Sister">👧 Sister (Student)</option>
+            <option value="Father / Dad">👨 Father / Dad</option>
+            <option value="Dad's Brother / Uncle">👨‍🌾 Dad's Brother / Uncle</option>
             <option value="Mother">👩 Mother</option>
           </select>
-          <select id="quickType" onchange="updateQuickCategories()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="quickType" onchange="updateQuickCategories()" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200">
             <option value="EXPENSE">💸 Expense</option>
             <option value="INCOME">🎉 Income / Support</option>
           </select>
-          <input type="number" step="any" id="quickAmount" placeholder="Amount (₹)" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
-          <select id="quickCategory" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 focus:outline-none focus:border-emerald-500">
-            <!-- Populated dynamically -->
-          </select>
-          <input type="text" id="quickDesc" placeholder="Remarks (e.g. urea fertilizer, tractor diesel)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <input type="number" step="any" id="quickAmount" placeholder="Amount (₹)" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500">
+          <select id="quickCategory" required class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200"></select>
+          <input type="text" id="quickDesc" placeholder="Remarks (e.g. books, urea, mess)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500">
           <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold px-3 py-2 shadow-md transition flex items-center justify-center gap-1">
             <span>+ Save</span>
           </button>
@@ -337,31 +393,29 @@
       <!-- Filter Bar -->
       <div class="bg-slate-800/70 border border-slate-700/60 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div class="flex items-center flex-wrap gap-2">
-          <!-- Member Filter -->
-          <select id="filterMember" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="filterMember" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200">
             <option value="">All Family Members</option>
-            <option value="Father">Father / Daddy</option>
-            <option value="Shiva">Shiva</option>
-            <option value="Grandfather">Grandfather</option>
+            <option value="Shiva">Shiva (Student)</option>
+            <option value="Brother">Brother (Student)</option>
+            <option value="Sister">Sister (Student)</option>
+            <option value="Father">Father / Dad</option>
+            <option value="Uncle">Dad's Brother / Uncle</option>
             <option value="Mother">Mother</option>
           </select>
 
-          <!-- Type Filter -->
-          <select id="filterType" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="filterType" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200">
             <option value="">All Types (Income & Expense)</option>
             <option value="EXPENSE">Expenses Only</option>
             <option value="INCOME">Income Only</option>
           </select>
 
-          <!-- Category Filter -->
-          <select id="filterCategory" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 focus:outline-none focus:border-emerald-500">
+          <select id="filterCategory" onchange="loadTransactions()" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200">
             <option value="">All Categories</option>
           </select>
         </div>
 
-        <!-- Search Bar -->
         <div class="relative w-full sm:w-64">
-          <input type="text" id="searchInput" oninput="onSearchInput(event)" placeholder="Search remark, crop, note..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <input type="text" id="searchInput" oninput="onSearchInput(event)" placeholder="Search remark, crop, note..." class="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-slate-200 placeholder-slate-500">
           <svg class="w-4 h-4 text-slate-500 absolute left-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
         </div>
       </div>
@@ -383,28 +437,25 @@
                 <th class="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody id="txTableBody" class="divide-y divide-slate-700/40">
-              <!-- Populated dynamically -->
-            </tbody>
+            <tbody id="txTableBody" class="divide-y divide-slate-700/40"></tbody>
           </table>
         </div>
 
-        <!-- Empty State -->
         <div id="txEmptyState" class="hidden text-center py-12 text-slate-500 text-xs">
           No transactions found. Send a message on WhatsApp or click "Add Entry" above!
         </div>
       </div>
     </div>
 
-    <!-- TAB 3: Typing & Category Guide (Answers "What a typing which category is coming Like") -->
+    <!-- TAB 5: Typing & Category Guide -->
     <div id="tab-guide" class="tab-pane hidden space-y-4">
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-sm space-y-4">
         <div>
           <h3 class="text-base font-bold text-white flex items-center gap-2">
-            <span>⌨️</span> Typing & Category Detection Guide
+            <span>⌨️</span> Typing & Category Detection Reference
           </h3>
           <p class="text-xs text-slate-400 mt-1">
-            Here is the exact reference of <strong>what you type</strong> in WhatsApp and <strong>which category & remarks</strong> get saved in your database:
+            Exact guide of what each family member types in WhatsApp and which separate category it saves under:
           </p>
         </div>
 
@@ -413,82 +464,75 @@
             <thead class="bg-slate-900/90 text-[11px] text-slate-300 uppercase border-b border-slate-700">
               <tr>
                 <th class="py-3 px-4">What You Type in WhatsApp</th>
-                <th class="py-3 px-4">Primary Category</th>
+                <th class="py-3 px-4">Category</th>
                 <th class="py-3 px-4">Sub-Category</th>
                 <th class="py-3 px-4">Remarks Saved</th>
-                <th class="py-3 px-4">Who Pays / Receives</th>
+                <th class="py-3 px-4">Member Account</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-700/50">
               <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">3000 urea fertilizer</td>
+                <td class="py-2.5 px-4 font-mono text-indigo-400 font-semibold">500 college textbooks</td>
+                <td class="py-2.5 px-4 font-semibold text-white">Student Books & Study Material</td>
+                <td class="py-2.5 px-4 text-indigo-300">Textbooks & Reference Books</td>
+                <td class="py-2.5 px-4 text-slate-300">college textbooks</td>
+                <td class="py-2.5 px-4 font-bold text-indigo-400">Brother / Sister / Shiva</td>
+              </tr>
+              <tr class="hover:bg-slate-700/30">
+                <td class="py-2.5 px-4 font-mono text-indigo-400 font-semibold">1200 semester exam fee</td>
+                <td class="py-2.5 px-4 font-semibold text-white">Student Education & Fees</td>
+                <td class="py-2.5 px-4 text-indigo-300">College / School Tuition Fees</td>
+                <td class="py-2.5 px-4 text-slate-300">semester exam fee</td>
+                <td class="py-2.5 px-4 font-bold text-indigo-400">Brother / Sister / Shiva</td>
+              </tr>
+              <tr class="hover:bg-slate-700/30">
+                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">Father gave 3000 to brother for fees</td>
+                <td class="py-2.5 px-4 font-semibold text-emerald-400">Father / Family Allocation</td>
+                <td class="py-2.5 px-4 text-emerald-300">Family Fund Allocation</td>
+                <td class="py-2.5 px-4 text-slate-300">fees</td>
+                <td class="py-2.5 px-4">Credited to Brother's Cash in Hand</td>
+              </tr>
+              <tr class="hover:bg-slate-700/30">
+                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">Uncle gave 2000 to sister for books</td>
+                <td class="py-2.5 px-4 font-semibold text-emerald-400">Father / Family Allocation</td>
+                <td class="py-2.5 px-4 text-emerald-300">Family Fund Allocation</td>
+                <td class="py-2.5 px-4 text-slate-300">books</td>
+                <td class="py-2.5 px-4">Credited to Sister's Cash in Hand</td>
+              </tr>
+              <tr class="hover:bg-slate-700/30">
+                <td class="py-2.5 px-4 font-mono text-amber-400 font-semibold">3000 urea fertilizer</td>
                 <td class="py-2.5 px-4 font-semibold text-white">Agriculture & Farming</td>
-                <td class="py-2.5 px-4 text-amber-400">Fertilizers (Urea / DAP / Khata)</td>
+                <td class="py-2.5 px-4 text-amber-300">Fertilizers (Urea / DAP / Khata)</td>
                 <td class="py-2.5 px-4 text-slate-300">urea fertilizer</td>
-                <td class="py-2.5 px-4">Father / Head</td>
+                <td class="py-2.5 px-4">Father / Uncle (Joint Farm)</td>
               </tr>
               <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">1500 tractor diesel</td>
+                <td class="py-2.5 px-4 font-mono text-amber-400 font-semibold">1500 tractor diesel</td>
                 <td class="py-2.5 px-4 font-semibold text-white">Agriculture & Farming</td>
-                <td class="py-2.5 px-4 text-amber-400">Tractor & Diesel</td>
+                <td class="py-2.5 px-4 text-amber-300">Tractor & Diesel</td>
                 <td class="py-2.5 px-4 text-slate-300">tractor diesel</td>
-                <td class="py-2.5 px-4">Father / Head</td>
-              </tr>
-              <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">800 coolie for weeding</td>
-                <td class="py-2.5 px-4 font-semibold text-white">Agriculture & Farming</td>
-                <td class="py-2.5 px-4 text-amber-400">Farm Labor / Coolie (Kooli)</td>
-                <td class="py-2.5 px-4 text-slate-300">coolie for weeding</td>
-                <td class="py-2.5 px-4">Father / Head</td>
+                <td class="py-2.5 px-4">Father / Uncle (Joint Farm)</td>
               </tr>
               <tr class="hover:bg-slate-700/30">
                 <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">50000 sold cotton in mandi</td>
                 <td class="py-2.5 px-4 font-semibold text-emerald-400">Agriculture Income / Crop Sale</td>
                 <td class="py-2.5 px-4 text-emerald-300">Cotton Sale (Hatti)</td>
-                <td class="py-2.5 px-4 text-slate-300">cotton in mandi</td>
-                <td class="py-2.5 px-4">Father (Crop Sale)</td>
+                <td class="py-2.5 px-4 text-slate-300">sold cotton in mandi</td>
+                <td class="py-2.5 px-4">Joint Family Income Pool</td>
               </tr>
               <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">1200 doctor fee and medicines</td>
-                <td class="py-2.5 px-4 font-semibold text-rose-400">Health & Medical</td>
-                <td class="py-2.5 px-4 text-rose-300">Doctor Consultation</td>
-                <td class="py-2.5 px-4 text-slate-300">doctor fee and medicines</td>
-                <td class="py-2.5 px-4">Family Health</td>
-              </tr>
-              <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">25000 deposited in bank account</td>
-                <td class="py-2.5 px-4 font-semibold text-blue-400">Bank Deposit / Savings</td>
-                <td class="py-2.5 px-4 text-blue-300">Bank Deposit Account</td>
-                <td class="py-2.5 px-4 text-slate-300">in bank account</td>
-                <td class="py-2.5 px-4">Bank Deposit Account</td>
-              </tr>
-              <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-indigo-400 font-semibold">father gave 5000 to shiva for farm work</td>
-                <td class="py-2.5 px-4 font-semibold text-indigo-400">Family Internal Transfer</td>
-                <td class="py-2.5 px-4 text-indigo-300">Handover from Father</td>
-                <td class="py-2.5 px-4 text-slate-300">farm work</td>
-                <td class="py-2.5 px-4">Father ➔ Shiva</td>
-              </tr>
-              <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-amber-400 font-semibold">work: 1500 for diesel</td>
+                <td class="py-2.5 px-4 font-mono text-amber-300 font-semibold">work: 1000 for fertilizer</td>
                 <td class="py-2.5 px-4 font-semibold text-amber-400">Agriculture & Farming</td>
-                <td class="py-2.5 px-4 text-amber-300">Tractor & Diesel</td>
-                <td class="py-2.5 px-4 text-slate-300">diesel</td>
-                <td class="py-2.5 px-4">Deducted from Shiva's Handover</td>
+                <td class="py-2.5 px-4 text-amber-300">Fertilizers</td>
+                <td class="py-2.5 px-4 text-slate-300">fertilizer</td>
+                <td class="py-2.5 px-4">Deducted from Student's Cash in Hand</td>
               </tr>
               <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-slate-300 font-semibold">personal: 100 tea</td>
-                <td class="py-2.5 px-4 font-semibold text-slate-300">Food & Mess</td>
-                <td class="py-2.5 px-4 text-slate-400">Food & Mess</td>
-                <td class="py-2.5 px-4 text-slate-300">tea</td>
-                <td class="py-2.5 px-4">Deducted from Personal Spend</td>
-              </tr>
-              <tr class="hover:bg-slate-700/30">
-                <td class="py-2.5 px-4 font-mono text-emerald-400 font-semibold">50 chai</td>
-                <td class="py-2.5 px-4 font-semibold text-slate-300">Food & Mess</td>
-                <td class="py-2.5 px-4 text-slate-400">Food & Mess</td>
+                <td class="py-2.5 px-4 font-mono text-slate-300 font-semibold">50 chai</td>
+                <td class="py-2.5 px-4 font-semibold text-slate-300">Student Food & Mess</td>
+                <td class="py-2.5 px-4 text-slate-400">Canteen Lunch & Snacks</td>
                 <td class="py-2.5 px-4 text-slate-300">chai</td>
-                <td class="py-2.5 px-4">Student Personal</td>
+                <td class="py-2.5 px-4">Logged to Active Student</td>
               </tr>
             </tbody>
           </table>
@@ -496,82 +540,11 @@
       </div>
     </div>
 
-    <!-- TAB 4: Family WhatsApp Multi-QR Manager -->
-    <div id="tab-whatsapp" class="tab-pane hidden space-y-4">
-      <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-sm max-w-xl mx-auto space-y-4">
-        
-        <div>
-          <h3 class="text-base font-bold text-white flex items-center gap-2">
-            <span>📱</span> Family Multi-Device WhatsApp Manager
-          </h3>
-          <p class="text-xs text-slate-400 mt-1">
-            Choose which family member's phone to connect. Each member can link their personal WhatsApp account:
-          </p>
-        </div>
-
-        <!-- Session Selector Tabs -->
-        <div id="waSessionSelector" class="flex gap-2 border-b border-slate-700 pb-3">
-          <button onclick="selectSession('shiva')" id="sessBtn-shiva" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white transition">
-            👤 Shiva (Student)
-          </button>
-          <button onclick="selectSession('father')" id="sessBtn-father" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-slate-300 hover:text-white transition">
-            👨 Father / Daddy
-          </button>
-        </div>
-
-        <!-- Selected Session Status Card -->
-        <div class="bg-slate-900/80 border border-slate-700 rounded-xl p-4 space-y-3">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-400">Active Member Profile:</span>
-            <span id="currentSessionLabel" class="font-bold text-white">Shiva (Student)</span>
-          </div>
-
-          <!-- QR Container -->
-          <div id="qrLoading" class="text-center py-8 space-y-2">
-            <div class="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-            <p class="text-xs text-slate-400">Connecting to WhatsApp session...</p>
-          </div>
-
-          <div id="qrCard" class="hidden text-center py-4 space-y-3">
-            <div class="bg-white p-3 rounded-xl inline-block shadow-lg">
-              <img id="qrImage" src="" alt="WhatsApp QR Code" class="w-56 h-56 mx-auto">
-            </div>
-            <p class="text-xs text-amber-400 font-semibold">Scan using WhatsApp (Settings > Linked Devices)</p>
-          </div>
-
-          <div id="qrConnected" class="hidden text-center py-6 space-y-2">
-            <div class="w-14 h-14 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center text-3xl mx-auto">
-              ✓
-            </div>
-            <h4 class="text-sm font-bold text-white">WhatsApp Connected & Active!</h4>
-            <p id="waConnectedUser" class="text-xs text-slate-400">Paired Phone: +91 91089 44718</p>
-          </div>
-
-          <!-- Reset Button -->
-          <div class="pt-3 border-t border-slate-800 flex justify-center">
-            <button onclick="resetCurrentSession()" class="px-3.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-2">
-              <span>🔄</span>
-              <span>Reset & Generate Fresh QR Code</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Direct Messaging Tip -->
-        <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-3 text-xs text-slate-300 space-y-1">
-          <div class="font-bold text-emerald-400">💡 Tip: Family Members Can Also Send Messages Directly!</div>
-          <p class="text-[11px] text-slate-400">
-            Even without linking their own QR code, Father, Mother or Grandfather can simply message Shiva's WhatsApp bot number from their phone or in a Family WhatsApp Group. The bot automatically recognizes their number and logs their entries!
-          </p>
-        </div>
-
-      </div>
-    </div>
-
-    <!-- TAB 5: Charts & Visual Analytics -->
+    <!-- TAB 6: Charts & Analytics -->
     <div id="tab-analytics" class="tab-pane hidden space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-3">
-          <h3 class="text-xs font-bold text-white uppercase tracking-wider">Expense Category Breakdown (This Month)</h3>
+          <h3 class="text-xs font-bold text-white uppercase tracking-wider">Expense Category Breakdown</h3>
           <div class="h-64 flex items-center justify-center">
             <canvas id="categoryChart"></canvas>
           </div>
@@ -586,14 +559,14 @@
       </div>
 
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-3">
-        <h3 class="text-xs font-bold text-white uppercase tracking-wider">Income vs Expenses (Monthly Comparison)</h3>
+        <h3 class="text-xs font-bold text-white uppercase tracking-wider">Joint Family Monthly Comparison</h3>
         <div class="h-72">
           <canvas id="monthlyChart"></canvas>
         </div>
       </div>
     </div>
 
-    <!-- TAB 6: Friends & Udhar -->
+    <!-- TAB 7: Friends & Udhar -->
     <div id="tab-friends" class="tab-pane hidden space-y-4">
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="flex items-center justify-between border-b border-slate-700 pb-3">
@@ -601,7 +574,7 @@
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
               <span>🤝</span> Friends Udhar / Split Tracker
             </h3>
-            <p class="text-xs text-slate-400">Money you lent to friends or borrowed for food, mess, rent</p>
+            <p class="text-xs text-slate-400">Money lent to friends or borrowed for food, mess, rent</p>
           </div>
           <button onclick="openModal('dueModal')" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition">
             + Add Due
@@ -623,7 +596,6 @@
           </div>
         </div>
 
-        <!-- Dues Table -->
         <div class="overflow-x-auto pt-2">
           <table class="w-full text-xs text-left">
             <thead class="text-[11px] uppercase bg-slate-900/60 text-slate-400 border-b border-slate-700">
@@ -636,22 +608,20 @@
                 <th class="py-2.5 px-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody id="duesTableBody" class="divide-y divide-slate-700/40">
-              <!-- Populated dynamically -->
-            </tbody>
+            <tbody id="duesTableBody" class="divide-y divide-slate-700/40"></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- TAB 7: Trading & Stocks Portfolio -->
+    <!-- TAB 8: Trading Portfolio -->
     <div id="tab-trading" class="tab-pane hidden space-y-4">
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="border-b border-slate-700 pb-3">
           <h3 class="text-sm font-bold text-white flex items-center gap-2">
             <span>📈</span> Trading & Demat Portfolio
           </h3>
-          <p class="text-xs text-slate-400">Zerodha / Groww / Angel One investments, capital, and trading profits</p>
+          <p class="text-xs text-slate-400">Investments and trading profits</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
@@ -675,7 +645,7 @@
       </div>
     </div>
 
-    <!-- TAB 8: Dad & Family Report -->
+    <!-- TAB 9: Dad & Family Report -->
     <div id="tab-dadreport" class="tab-pane hidden space-y-4">
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl p-6 shadow-sm max-w-xl mx-auto space-y-4">
         <div class="flex items-center justify-between border-b border-slate-700 pb-3">
@@ -683,7 +653,7 @@
             <h3 class="text-sm font-bold text-white flex items-center gap-2">
               <span>👨‍👦</span> Dad & Family Accountability Report
             </h3>
-            <p class="text-xs text-slate-400">Clean, transparent summary ready to share with parents</p>
+            <p class="text-xs text-slate-400">Complete summary to share in family WhatsApp</p>
           </div>
           <button onclick="copyDadReport()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1">
             <span>📋</span> Copy Report
@@ -696,36 +666,46 @@
       </div>
     </div>
 
-    <!-- TAB 9: Web Simulator -->
+    <!-- TAB 10: Web Simulator -->
     <div id="tab-simulator" class="tab-pane hidden space-y-4">
       <div class="bg-slate-800/80 border border-slate-700/60 rounded-2xl overflow-hidden shadow-sm max-w-xl mx-auto flex flex-col h-[520px]">
-        <div class="bg-slate-900/90 border-b border-slate-700/60 px-4 py-3 flex items-center gap-3">
-          <div class="w-9 h-9 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-sm">
-            🤖
+        <div class="bg-slate-900/90 border-b border-slate-700/60 px-4 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center text-white font-bold text-sm">
+              🤖
+            </div>
+            <div>
+              <h4 class="text-xs font-bold text-white">Bot Simulator</h4>
+              <p class="text-[10px] text-emerald-400">Live Test</p>
+            </div>
           </div>
-          <div>
-            <h4 class="text-xs font-bold text-white">WhatsApp Bot Simulator</h4>
-            <p class="text-[10px] text-emerald-400">Online • Live Test Interface</p>
-          </div>
+          <select id="simSender" class="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white">
+            <option value="Shiva">Simulate as Shiva (Engineering)</option>
+            <option value="Brother">Simulate as Brother (Student)</option>
+            <option value="Sister">Simulate as Sister (Student)</option>
+            <option value="Father / Dad">Simulate as Father / Dad</option>
+            <option value="Dad's Brother / Uncle">Simulate as Uncle</option>
+          </select>
         </div>
 
         <div id="chatMessages" class="flex-1 p-4 overflow-y-auto space-y-3 text-xs bg-slate-950/60">
           <div class="flex items-start gap-2">
             <div class="bg-slate-800 border border-slate-700 text-slate-200 p-3 rounded-2xl rounded-tl-none max-w-[85%] whitespace-pre-line">
 👋 Hi! Try typing:
-• `3000 urea fertilizer`
-• `50000 sold cotton in mandi`
-• `1200 doctor fee and medicines`
-• `25000 deposited in bank account`
-• `father gave 5000 to shiva for farm work`
-• `work: 1500 for diesel`
+• `500 college textbooks` (Student)
+• `1200 semester exam fee` (Student)
+• `3000 urea fertilizer` (Dad / Uncle)
+• `50000 sold cotton in mandi` (Mandi)
+• `Father gave 3000 to brother for fees` (Handover)
+• `Uncle gave 2000 to sister for books` (Handover)
+• `work: 1000 for fertilizer`
 • `50 chai`
             </div>
           </div>
         </div>
 
         <form id="chatForm" onsubmit="sendSimulatedMessage(event)" class="bg-slate-900 border-t border-slate-700/60 p-3 flex gap-2">
-          <input type="text" id="chatInput" placeholder="Type a message..." autocomplete="off" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          <input type="text" id="chatInput" placeholder="Type a message..." autocomplete="off" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500">
           <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-md transition flex items-center gap-1">
             <span>Send</span>
           </button>
@@ -747,12 +727,14 @@
 
       <form id="addTxForm" onsubmit="submitTransaction(event)" class="space-y-3 text-xs">
         <div>
-          <label class="block text-slate-300 font-medium mb-1">Family Member</label>
-          <select id="modalMember" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-            <option value="Shiva">Shiva (Student)</option>
-            <option value="Father">Father / Daddy</option>
-            <option value="Grandfather">Grandfather</option>
-            <option value="Mother">Mother</option>
+          <label class="block text-slate-300 font-medium mb-1">Family Member Account</label>
+          <select id="modalMember" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="Shiva">Shiva (Student - Engineering)</option>
+            <option value="Brother">Brother (Student)</option>
+            <option value="Sister">Sister (Student)</option>
+            <option value="Father / Dad">Father / Dad (Head & Agriculture)</option>
+            <option value="Dad's Brother / Uncle">Dad's Brother / Uncle (Co-Head & Farm)</option>
+            <option value="Mother">Mother (Home & Groceries)</option>
           </select>
         </div>
 
@@ -776,31 +758,27 @@
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Amount (₹)</label>
-          <input type="number" step="any" id="modalAmount" required placeholder="e.g. 50, 3000, 50000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+          <input type="number" step="any" id="modalAmount" required placeholder="e.g. 50, 500, 3000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Category</label>
-          <select id="modalCategory" required onchange="updateModalSubCategories()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-            <!-- Dynamically populated -->
-          </select>
+          <select id="modalCategory" required onchange="updateModalSubCategories()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
         </div>
 
         <div id="modalSubCategoryContainer">
           <label class="block text-slate-300 font-medium mb-1">Sub-Category</label>
-          <select id="modalSubCategory" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-            <!-- Dynamically populated -->
-          </select>
+          <select id="modalSubCategory" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Remarks / Note</label>
-          <input type="text" id="modalDesc" placeholder="e.g. 2 bags urea, tractor diesel, doctor visit" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+          <input type="text" id="modalDesc" placeholder="e.g. College textbooks, semester fee, urea fertilizer" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Payment Method</label>
-          <select id="modalPayment" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+          <select id="modalPayment" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
             <option value="UPI / PhonePe / GPay">UPI (GPay / PhonePe / Paytm)</option>
             <option value="Cash">Cash</option>
             <option value="NetBanking / Bank Transfer">NetBanking / Bank Transfer</option>
@@ -809,19 +787,19 @@
         </div>
 
         <div class="pt-2 flex justify-end gap-2">
-          <button type="button" onclick="closeModal('addModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg transition font-medium">Cancel</button>
+          <button type="button" onclick="closeModal('addModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg font-medium">Cancel</button>
           <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Save Entry</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Handover Funds Modal (Father gives money to member) -->
+  <!-- Handover Modal (Dad or Uncle giving money to Children/Members) -->
   <div id="handoverModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
     <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
         <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <span>👨‍👦</span> Father Hand Over Money
+          <span>👨‍👦</span> Allocate / Hand Over Money
         </h3>
         <button onclick="closeModal('handoverModal')" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
       </div>
@@ -829,83 +807,41 @@
       <form id="handoverForm" onsubmit="submitHandover(event)" class="space-y-3 text-xs">
         <div>
           <label class="block text-slate-300 font-medium mb-1">Given By</label>
-          <input type="text" id="handoverFrom" value="Father" readonly class="w-full bg-slate-900/60 border border-slate-700 rounded-lg px-3 py-2 text-slate-400">
+          <select id="handoverFrom" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="Father / Dad">Father / Dad</option>
+            <option value="Dad's Brother / Uncle">Dad's Brother / Uncle</option>
+          </select>
         </div>
 
         <div>
-          <label class="block text-slate-300 font-medium mb-1">Handed Over To (Family Member)</label>
-          <select id="handoverTo" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500">
-            <option value="Shiva">Shiva (Student)</option>
-            <option value="Brother">Brother</option>
+          <label class="block text-slate-300 font-medium mb-1">Handed Over To (Student / Member)</label>
+          <select id="handoverTo" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="Brother">Brother (Student)</option>
+            <option value="Sister">Sister (Student)</option>
+            <option value="Shiva">Shiva (Student - Engineering)</option>
             <option value="Mother">Mother</option>
           </select>
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Amount Given (₹)</label>
-          <input type="number" step="any" id="handoverAmount" required placeholder="e.g. 5000, 10000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500">
+          <input type="number" step="any" id="handoverAmount" required placeholder="e.g. 2000, 3000, 5000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div>
-          <label class="block text-slate-300 font-medium mb-1">Purpose / Works Note</label>
-          <input type="text" id="handoverPurpose" placeholder="e.g. For tractor diesel, farm seeds & kirana groceries" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500">
+          <label class="block text-slate-300 font-medium mb-1">Purpose / Education Works Note</label>
+          <input type="text" id="handoverPurpose" placeholder="e.g. College fees, textbooks, mess & room" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div class="pt-2 flex justify-end gap-2">
-          <button type="button" onclick="closeModal('handoverModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg transition font-medium">Cancel</button>
-          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Record Handover</button>
+          <button type="button" onclick="closeModal('handoverModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg font-medium">Cancel</button>
+          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Record Allocation</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Member Modal -->
-  <div id="memberModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
-    <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
-      <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <span>👤</span> Add / Update Family Member
-        </h3>
-        <button onclick="closeModal('memberModal')" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
-      </div>
-
-      <form id="memberForm" onsubmit="submitMember(event)" class="space-y-3 text-xs">
-        <div>
-          <label class="block text-slate-300 font-medium mb-1">Member Name</label>
-          <input type="text" id="memName" required placeholder="e.g. Father, Shiva, Brother, Mother" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-        </div>
-
-        <div>
-          <label class="block text-slate-300 font-medium mb-1">Mobile / WhatsApp Number</label>
-          <input type="text" id="memPhone" placeholder="e.g. 919876543210" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-        </div>
-
-        <div>
-          <label class="block text-slate-300 font-medium mb-1">Family Role</label>
-          <select id="memRole" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-            <option value="Father">Father / Head of Family</option>
-            <option value="Student">Student (Shiva)</option>
-            <option value="Grandfather">Grandfather</option>
-            <option value="Mother">Mother</option>
-            <option value="Brother">Brother</option>
-            <option value="Member">Family Member</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-slate-300 font-medium mb-1">Notes</label>
-          <input type="text" id="memNotes" placeholder="e.g. Farming & Agriculture, College" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-        </div>
-
-        <div class="pt-2 flex justify-end gap-2">
-          <button type="button" onclick="closeModal('memberModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg transition font-medium">Cancel</button>
-          <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Save Member</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Add Friend Due Modal -->
+  <!-- Friend Due Modal -->
   <div id="dueModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
     <div class="bg-slate-800 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
@@ -917,7 +853,7 @@
 
       <form id="addDueForm" onsubmit="submitFriendDue(event)" class="space-y-3 text-xs">
         <div>
-          <label class="block text-slate-300 font-medium mb-1">Transaction Type</label>
+          <label class="block text-slate-300 font-medium mb-1">Type</label>
           <div class="grid grid-cols-2 gap-2">
             <label class="cursor-pointer">
               <input type="radio" name="dueType" value="LENT" checked class="peer sr-only">
@@ -936,21 +872,21 @@
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Friend Name</label>
-          <input type="text" id="dueFriendName" required placeholder="e.g. Rahul, Amit, Rohit" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+          <input type="text" id="dueFriendName" required placeholder="e.g. Rahul, Amit" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Amount (₹)</label>
-          <input type="number" step="any" id="dueAmount" required placeholder="e.g. 200, 500" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+          <input type="number" step="any" id="dueAmount" required placeholder="e.g. 200, 500" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div>
           <label class="block text-slate-300 font-medium mb-1">Reason / Note</label>
-          <input type="text" id="dueReason" placeholder="e.g. Canteen lunch, Auto split, Room recharge" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-purple-500">
+          <input type="text" id="dueReason" placeholder="e.g. Canteen lunch split" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white">
         </div>
 
         <div class="pt-2 flex justify-end gap-2">
-          <button type="button" onclick="closeModal('dueModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg transition font-medium">Cancel</button>
+          <button type="button" onclick="closeModal('dueModal')" class="bg-slate-700 hover:bg-slate-600 text-slate-300 px-4 py-2 rounded-lg font-medium">Cancel</button>
           <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white px-5 py-2 rounded-lg font-bold shadow-md transition">Save Due</button>
         </div>
       </form>

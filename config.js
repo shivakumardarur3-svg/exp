@@ -1,4 +1,4 @@
-// config.js - Configuration settings for Student Expense, Family Support, Agriculture & Multi-Member Tracker
+// config.js - Configuration settings for Joint Family & Multi-Student Expense Tracker
 require('dotenv').config();
 
 module.exports = {
@@ -19,15 +19,25 @@ module.exports = {
     database: process.env.DB_NAME || 'student_expenses'
   },
   
-  // Categories tailored for family farming, health, student life, investments & internal handovers
+  // Joint Family Members (Connected to WhatsApp at the same time on one server)
+  FAMILY_MEMBERS: [
+    { id: 'shiva', name: 'Shiva', role: 'Student (Engineering)', dir: 'auth_info_baileys', defaultPhone: '919108944718' },
+    { id: 'father', name: 'Father / Dad', role: 'Father / Head of Family', dir: 'auth_info_baileys_father', defaultPhone: '' },
+    { id: 'uncle', name: 'Dad\'s Brother / Uncle', role: 'Uncle / Co-Head (Farm & Family)', dir: 'auth_info_baileys_uncle', defaultPhone: '' },
+    { id: 'brother', name: 'Brother', role: 'Student (Education)', dir: 'auth_info_baileys_brother', defaultPhone: '' },
+    { id: 'sister', name: 'Sister', role: 'Student (Education)', dir: 'auth_info_baileys_sister', defaultPhone: '' },
+    { id: 'mother', name: 'Mother', role: 'Mother (Home & Groceries)', dir: 'auth_info_baileys_mother', defaultPhone: '' }
+  ],
+
+  // Categories tailored for Joint Family Agriculture, Shared Income & Individual Student Education
   CATEGORIES: {
     INCOME: [
       'Agriculture Income / Crop Sale',
       'Bank Deposit / Savings',
       'Govt Subsidy / PM-Kisan',
-      'Father Support / Pocket Money',
-      'Grandfather Support / Family Gift',
+      'Father / Family Allocation',
       'Family Internal Transfer',
+      'Grandfather Support / Family Gift',
       'Trading Profits / Gains',
       'Scholarship / Stipend',
       'Friend / Refund',
@@ -35,13 +45,13 @@ module.exports = {
     ],
     EXPENSE: [
       'Agriculture & Farming',
+      'Student Education & Fees',
+      'Student Books & Study Material',
+      'Student Food & Mess',
+      'Student Room & Stay',
       'Health & Medical',
       'Family Needs & Kirana',
       'Family Work Handover',
-      'College Fees & Exams',
-      'Room Rent & Stay',
-      'Food & Mess',
-      'College Work & Study',
       'Trading & Investments',
       'Travel & Transport',
       'Personal & Utilities',
@@ -49,7 +59,7 @@ module.exports = {
     ]
   },
 
-  // Detailed Sub-categories for agriculture, medical, and family
+  // Detailed Sub-categories
   SUBCATEGORIES: {
     'Agriculture & Farming': [
       'Seeds (Beej)',
@@ -71,6 +81,30 @@ module.exports = {
       'Govt Subsidy / PM-Kisan',
       'General Crop Sale'
     ],
+    'Student Education & Fees': [
+      'College / School Tuition Fees',
+      'Semester & Exam Fees',
+      'College Admission / Registration',
+      'Tuition / Coaching Fees',
+      'Uniform & Lab Coat'
+    ],
+    'Student Books & Study Material': [
+      'Textbooks & Reference Books',
+      'Xerox, Printout & Notes',
+      'Stationery, Pens & Notebooks',
+      'Project & Practical Lab Records'
+    ],
+    'Student Food & Mess': [
+      'Monthly Mess Bill',
+      'Canteen Lunch & Snacks',
+      'Tea, Chai & Coffee',
+      'Hostel Snacks & Biscuits'
+    ],
+    'Student Room & Stay': [
+      'Room Rent',
+      'Hostel Fees',
+      'PG Rent & Electricity'
+    ],
     'Health & Medical': [
       'Doctor Consultation',
       'Medicines & Pharmacy',
@@ -88,13 +122,5 @@ module.exports = {
       'Canara / Gramin / Manappuram',
       'Savings Account Transfer'
     ]
-  },
-
-  // Default Family Profiles
-  DEFAULT_MEMBERS: [
-    { id: 'shiva', name: 'Shiva', role: 'Student', phone: '919108944718' },
-    { id: 'father', name: 'Father / Daddy', role: 'Father / Head of Family', phone: '' },
-    { id: 'grandfather', name: 'Grandfather', role: 'Grandfather', phone: '' },
-    { id: 'mother', name: 'Mother', role: 'Mother', phone: '' }
-  ]
+  }
 };

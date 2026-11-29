@@ -1,5 +1,5 @@
-// whatsapp.js - Multi-Session / Multi-QR WhatsApp Manager for Family & Student Tracking
-// Allows each family member (Shiva, Father, etc.) to have their own QR code and WhatsApp session
+// whatsapp.js - Concurrent Multi-Device WhatsApp Manager for Joint Family
+// Allows Dad, Uncle, Shiva, Brother, Sister, and Mother to connect at the same time on ONE server
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const qrcodeTerminal = require('qrcode-terminal');
@@ -8,17 +8,12 @@ const path = require('node:path');
 const fs = require('node:fs');
 const parser = require('./parser');
 const db = require('./db');
+const config = require('./config');
 
-// Multi-session storage
+// Active sessions map: sessionId -> session object
 const sessions = new Map();
 const processedMessageIds = new Set();
 let lastDigestDate = null;
-
-// Default session definitions
-const DEFAULT_SESSIONS = [
-  { id: 'shiva', name: 'Shiva', role: 'Student', dir: 'auth_info_baileys', autoStart: true },
-  { id: 'father', name: 'Father / Daddy', role: 'Father', dir: 'auth_info_baileys_father', autoStart: false }
-];
 
 function getAuthDir(dirName) {
   const p = path.resolve(__dirname, dirName);
@@ -30,7 +25,7 @@ function getAuthDir(dirName) {
 
 function isBotReply(text) {
   if (!text) return true;
-  const botPrefixes = ['✅', '🎉', '💰', '📚', '📅', '📊', '❌', '🗑️', '❓', '👋', '⚠️', '🤝', '🎯', '📈', '🌙', '👴', '🌾', '👨‍👦'];
+  const botPrefixes = ['✅', '🎉', '💰', '📚', '📅', '📊', '❌', '🗑️', '❓', '👋', '⚠️', '🤝', '🎯', '📈', '🌙', '👴', '🌾', '👨‍👦', '📖', '🎓'];
   return botPrefixes.some(p => text.startsWith(p));
 }
 
@@ -50,7 +45,7 @@ function containsMedia(messageObj) {
   );
 }
 
-// Nightly 10 PM wrap-up to all connected sessions
+// Nightly 10 PM wrap-up to all connected family members
 async function checkDailyDigest() {
   const now = new Date();
   const dateStr = now.toISOString().split('T')[0];
@@ -60,25 +55,30 @@ async function checkDailyDigest() {
   if (hours === 22 && minutes === 0 && lastDigestDate !== dateStr) {
     lastDigestDate = dateStr;
     const stats = await db.getStats();
+    const fam = stats.familySummary;
 
     for (const [id, sess] of sessions.entries()) {
       if (sess.sock && sess.connectionStatus === 'connected' && sess.botUser) {
         const selfJid = sess.botUser.id.includes(':') ? `${sess.botUser.id.split(':')[0]}@s.whatsapp.net` : sess.botUser.id;
         
         let digestMsg;
-        if (sess.role === 'Father') {
-          digestMsg = `🌙 *Agriculture & Family Nightly Wrap-Up (10:00 PM)*
-🌾 *Agriculture Expense Today:* ${parser.formatCurrency(stats.familySummary.agriExpenseTotal)}
-🏥 *Health & Medical Expense:* ${parser.formatCurrency(stats.familySummary.healthExpenseTotal)}
-💳 *Family Wallet Balance:* ${parser.formatCurrency(stats.currentBalance)}
-Good night Appaji! 😴`;
+        if (sess.role.includes('Father') || sess.role.includes('Uncle')) {
+          digestMsg = `🌙 *Joint Family & Agriculture Daily Wrap-Up (10:00 PM)*
+🌾 *Agriculture Expense Today:* ${parser.formatCurrency(fam.agriExpenseTotal)}
+💰 *Crop & Mandi Receipts:* ${parser.formatCurrency(fam.agriIncomeTotal)}
+🏥 *Health & Medical Expense:* ${parser.formatCurrency(fam.healthExpenseTotal)}
+💳 *Joint Family Balance:* ${parser.formatCurrency(stats.currentBalance)}
+Good night! Rest well! 😴`;
+        } else if (sess.role.includes('Student')) {
+          const studentData = fam.studentsSummary?.find(s => s.name.toLowerCase().includes(sess.id.toLowerCase())) || {};
+          digestMsg = `🌙 *Student Daily Wrap-Up (10:00 PM) - ${sess.name}*
+📚 *Education Spent Today:* ${parser.formatCurrency(studentData.educationSpent || 0)}
+💵 *Cash in Hand Remaining:* ${parser.formatCurrency(studentData.cashInHand || 0)}
+🎯 *Safe Daily Spend:* ${parser.formatCurrency(stats.safeDailySpend)}/day
+Rest well and keep up the great studies! 😴`;
         } else {
-          digestMsg = `🌙 *Student Daily Nightly Wrap-Up (10:00 PM)*
-☕ *Spent Today:* ${parser.formatCurrency(stats.spentToday)}
-📉 *Spent This Month:* ${parser.formatCurrency(stats.spentThisMonth)}
-🎯 *Safe Daily Spend Tomorrow:* ${parser.formatCurrency(stats.safeDailySpend)}/day
-💳 *Wallet Balance:* ${parser.formatCurrency(stats.currentBalance)}
-${stats.safeDailySpend > 0 ? '✨ Good job keeping your student budget tracked. Rest well!' : '⚠️ Budget exceeded this month. Plan carefully tomorrow!'}
+          digestMsg = `🌙 *Family Nightly Wrap-Up (10:00 PM)*
+💳 *Family Balance:* ${parser.formatCurrency(stats.currentBalance)}
 Good night! 😴`;
         }
 
@@ -87,30 +87,30 @@ Good night! 😴`;
         });
       }
     }
-    console.log('[WhatsApp] Nightly 10 PM digest executed.');
+    console.log('[WhatsApp] Nightly 10 PM multi-member digest executed.');
   }
 }
 
 setInterval(checkDailyDigest, 30000);
 
 /**
- * Start a specific WhatsApp Session
+ * Start a specific WhatsApp Session for a family member
  */
-async function startSession(sessionId = 'shiva', customMeta = {}) {
+async function startSession(sessionId) {
+  const memberDef = config.FAMILY_MEMBERS.find(m => m.id === sessionId) || {
+    id: sessionId,
+    name: sessionId,
+    role: 'Member',
+    dir: `auth_info_baileys_${sessionId}`
+  };
+
   let sess = sessions.get(sessionId);
   if (!sess) {
-    const defaultDef = DEFAULT_SESSIONS.find(s => s.id === sessionId) || {
-      id: sessionId,
-      name: customMeta.name || sessionId,
-      role: customMeta.role || 'Member',
-      dir: `auth_info_baileys_${sessionId}`
-    };
-
     sess = {
       id: sessionId,
-      name: defaultDef.name,
-      role: defaultDef.role,
-      dir: defaultDef.dir,
+      name: memberDef.name,
+      role: memberDef.role,
+      dir: memberDef.dir,
       sock: null,
       connectionStatus: 'disconnected', // 'disconnected' | 'connecting' | 'qr_ready' | 'connected'
       currentQR: null,
@@ -121,15 +121,14 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
     sessions.set(sessionId, sess);
   }
 
-  // Already connected or connecting
+  // If already connected
   if (sess.connectionStatus === 'connected' && sess.sock) {
-    return { success: true, message: `Session ${sess.name} is already connected.` };
+    return { success: true, message: `Session for ${sess.name} is already connected.` };
   }
 
   try {
     sess.connectionStatus = 'connecting';
     const authDir = getAuthDir(sess.dir);
-    console.log(`[WhatsApp ${sess.name}] Initializing session from ${sess.dir}...`);
 
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
 
@@ -139,14 +138,12 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
       const v = await fetchLatestBaileysVersion();
       version = v.version;
       isLatest = v.isLatest;
-    } catch (e) {
-      // fallback
-    }
+    } catch (e) {}
 
     const sock = makeWASocket({
       version,
       logger: pino({ level: 'silent' }),
-      printQRInTerminal: false, // We print custom formatted terminal QR below
+      printQRInTerminal: false,
       auth: state,
       browser: Browsers.windows(`Desktop (${sess.name})`),
       syncFullHistory: false,
@@ -171,28 +168,25 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
           console.error(`[WhatsApp ${sess.name}] QR generation error:`, err);
         }
 
-        console.log(`\n============================================================`);
-        console.log(`📱 SCAN QR CODE FOR: [ ${sess.name} (${sess.role}) ]`);
-        console.log(`============================================================\n`);
-        qrcodeTerminal.generate(qr, { small: true });
-        console.log(`\n💡 Scan in WhatsApp > Linked Devices for ${sess.name}`);
-        console.log(`Web Dashboard: http://localhost:3000 (Family QR Tab)\n`);
+        console.log(`\n📱 [WhatsApp] QR Ready for: [ ${sess.name} (${sess.role}) ]`);
+        console.log(`   Scan at http://localhost:${config.PORT} (Family WhatsApp QR Tab)\n`);
       }
 
       if (connection === 'close') {
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         const isLoggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
-        console.log(`[WhatsApp ${sess.name}] Connection closed. Code: ${statusCode}. Logged out: ${isLoggedOut}`);
         sess.connectionStatus = 'disconnected';
         sess.currentQR = null;
         sess.currentQRDataURL = null;
 
+        console.log(`[WhatsApp ${sess.name}] Connection closed (Code: ${statusCode}). Logged out: ${isLoggedOut}`);
+
         if (isLoggedOut) {
-          console.log(`[WhatsApp ${sess.name}] Session unlinked. Clearing auth folder to generate fresh QR...`);
+          console.log(`[WhatsApp ${sess.name}] Session unlinked. Clearing auth to generate fresh QR...`);
           await resetSession(sessionId);
         } else {
           if (sess.restartTimeout) clearTimeout(sess.restartTimeout);
-          sess.restartTimeout = setTimeout(() => startSession(sessionId), 6000);
+          sess.restartTimeout = setTimeout(() => startSession(sessionId), 7000);
         }
       } else if (connection === 'open') {
         sess.connectionStatus = 'connected';
@@ -201,19 +195,17 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
         sess.botUser = sock.user;
 
         const phoneDigits = sess.botUser?.id ? sess.botUser.id.split(':')[0].replace(/[^0-9]/g, '') : '';
-        console.log(`\n🎉 [WhatsApp ${sess.name}] Connected successfully!`);
-        console.log(`   User Phone: ${phoneDigits || 'Self'}`);
-        console.log(`   Role: ${sess.role}`);
-        console.log(`   Session: ${sessionId}`);
+        console.log(`\n🎉 [WhatsApp Connected] ${sess.name} (${sess.role}) is LIVE!`);
+        console.log(`   Phone Number: +${phoneDigits || 'Self'}`);
+        console.log(`   Session Dir: ${sess.dir}\n`);
 
-        // Update phone in family_members table
         if (phoneDigits) {
           db.upsertFamilyMember({
             member_id: sess.id,
             name: sess.name,
             phone: phoneDigits,
             role: sess.role,
-            notes: `Auto-paired via WhatsApp Session ${sess.id}`
+            notes: `Auto-paired via Session ${sess.id}`
           }).catch(() => {});
         }
       }
@@ -229,7 +221,7 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
 
         if (processedMessageIds.has(msg.key.id)) continue;
         processedMessageIds.add(msg.key.id);
-        if (processedMessageIds.size > 3000) {
+        if (processedMessageIds.size > 4000) {
           const first = processedMessageIds.values().next().value;
           processedMessageIds.delete(first);
         }
@@ -250,16 +242,15 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
         let senderRole = sess.role;
 
         if (msg.key.fromMe) {
-          // Message sent by the paired session account (e.g. self-chat or outbound)
+          // Sent from the connected account itself
           senderPhone = sess.botUser?.id ? sess.botUser.id.split(':')[0].replace(/[^0-9]/g, '') : '';
           senderName = sess.name;
           senderRole = sess.role;
         } else {
-          // Incoming message from a contact / family member
+          // Incoming message from a family contact / group
           const rawJid = msg.key.participant || msg.key.remoteJid || '';
           senderPhone = rawJid.split('@')[0].replace(/[^0-9]/g, '');
 
-          // Check if senderPhone matches any registered family member
           const matchedMember = await db.getMemberByPhone(senderPhone);
           if (matchedMember) {
             senderName = matchedMember.name;
@@ -270,7 +261,7 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
           }
         }
 
-        // Pass to Parser with full member metadata
+        // Pass to Parser with member metadata
         const reply = await parser.handleMessage(text, 'WhatsApp', {
           sessionId,
           memberName: senderName,
@@ -283,16 +274,16 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
         const remoteJid = msg.key.remoteJid;
         try {
           await sock.sendMessage(remoteJid, { text: reply }, { quoted: msg });
-          console.log(`[WhatsApp ${sess.name}] Replied to ${senderName} (${text.slice(0, 35)}...)`);
+          console.log(`[WhatsApp ${sess.name}] Handled: "${text.slice(0, 30)}..." for ${senderName}`);
         } catch (err) {
-          console.error(`[WhatsApp ${sess.name}] Error sending reply:`, err.message);
+          console.error(`[WhatsApp ${sess.name}] Reply error:`, err.message);
         }
       }
     });
 
-    return { success: true, message: `Session ${sess.name} initiated.` };
+    return { success: true, message: `Session for ${sess.name} initiated.` };
   } catch (err) {
-    console.error(`[WhatsApp ${sess.name}] Failed to start:`, err);
+    console.error(`[WhatsApp ${sess.name}] Start error:`, err);
     sess.connectionStatus = 'disconnected';
     setTimeout(() => startSession(sessionId), 10000);
     return { success: false, error: err.message };
@@ -300,10 +291,10 @@ async function startSession(sessionId = 'shiva', customMeta = {}) {
 }
 
 /**
- * Reset a specific WhatsApp session (clears auth files to generate fresh QR)
+ * Reset a specific family member's WhatsApp session
  */
-async function resetSession(sessionId = 'shiva') {
-  const sess = sessions.get(sessionId) || DEFAULT_SESSIONS.find(s => s.id === sessionId);
+async function resetSession(sessionId) {
+  const sess = sessions.get(sessionId) || config.FAMILY_MEMBERS.find(m => m.id === sessionId);
   if (!sess) return { success: false, error: 'Session not found' };
 
   try {
@@ -325,20 +316,19 @@ async function resetSession(sessionId = 'shiva') {
     setTimeout(() => startSession(sessionId), 1500);
     return { success: true, message: `Session ${sess.name || sessionId} reset. Generating fresh QR code...` };
   } catch (err) {
-    console.error(`[WhatsApp ${sessionId}] Reset session error:`, err);
+    console.error(`[WhatsApp ${sessionId}] Reset error:`, err);
     return { success: false, error: err.message };
   }
 }
 
 /**
- * Get status of all active and configured sessions
+ * Get status of all 6 Joint Family Sessions
  */
 function getAllSessionsStatus() {
   const result = [];
   
-  // Ensure default sessions are listed even if not started yet
-  for (const def of DEFAULT_SESSIONS) {
-    const s = sessions.get(def.id);
+  for (const m of config.FAMILY_MEMBERS) {
+    const s = sessions.get(m.id);
     if (s) {
       result.push({
         id: s.id,
@@ -351,9 +341,9 @@ function getAllSessionsStatus() {
       });
     } else {
       result.push({
-        id: def.id,
-        name: def.name,
-        role: def.role,
+        id: m.id,
+        name: m.name,
+        role: m.role,
         status: 'disconnected',
         hasQR: false,
         qrDataURL: null,
@@ -362,50 +352,34 @@ function getAllSessionsStatus() {
     }
   }
 
-  // Any custom dynamically added sessions
-  for (const [id, s] of sessions.entries()) {
-    if (!DEFAULT_SESSIONS.some(d => d.id === id)) {
-      result.push({
-        id: s.id,
-        name: s.name,
-        role: s.role,
-        status: s.connectionStatus,
-        hasQR: !!s.currentQRDataURL,
-        qrDataURL: s.currentQRDataURL,
-        user: s.botUser ? { id: s.botUser.id, name: s.botUser.name } : null
-      });
-    }
-  }
-
   return result;
 }
 
 /**
- * Legacy backwards compatibility helpers
+ * Start all Joint Family WhatsApp sessions concurrently
  */
-async function startWhatsAppBot() {
-  // Start primary session (Shiva)
-  await startSession('shiva');
+async function startAllWhatsAppBots() {
+  console.log(`\n============================================================`);
+  console.log(`🚀 Starting Concurrent Multi-WhatsApp Connections for Joint Family...`);
+  console.log(`============================================================\n`);
+
+  for (let i = 0; i < config.FAMILY_MEMBERS.length; i++) {
+    const member = config.FAMILY_MEMBERS[i];
+    // Stagger slightly by 500ms so sockets initialize smoothly without spike
+    setTimeout(() => {
+      startSession(member.id);
+    }, i * 500);
+  }
 }
 
 function getStatus(sessionId = 'shiva') {
   const s = sessions.get(sessionId);
-  if (!s) {
-    return {
-      status: 'disconnected',
-      hasQR: false,
-      qrDataURL: null,
-      user: null,
-      sessions: getAllSessionsStatus()
-    };
-  }
   return {
-    status: s.connectionStatus,
-    hasQR: !!s.currentQRDataURL,
-    qrDataURL: s.currentQRDataURL,
-    user: s.botUser ? { id: s.botUser.id, name: s.botUser.name } : null,
-    sessionId: s.id,
-    sessionName: s.name,
+    status: s ? s.connectionStatus : 'disconnected',
+    hasQR: s ? !!s.currentQRDataURL : false,
+    qrDataURL: s ? s.currentQRDataURL : null,
+    user: s && s.botUser ? { id: s.botUser.id, name: s.botUser.name } : null,
+    sessionId,
     sessions: getAllSessionsStatus()
   };
 }
@@ -414,6 +388,7 @@ module.exports = {
   startSession,
   resetSession,
   getAllSessionsStatus,
-  startWhatsAppBot,
+  startAllWhatsAppBots,
+  startWhatsAppBot: startAllWhatsAppBots,
   getStatus
 };
